@@ -48,6 +48,8 @@ export function OrderColorConfigurator({ url, format, failed, assignments, singl
   }
   const swatch = (hex: string) => <Box component="span" sx={{ display: 'inline-block', flexShrink: 0, width: 18, height: 18,
     borderRadius: '50%', bgcolor: hex, border: '1px solid #B8B8C3' }} />
+  const selectedColors = (assignments.length ? assignedColors(assignments) : fallbackColors)
+    .map(code => PRINT_COLORS.find(color => color.code === code)).filter(color => color !== undefined)
 
   return <Stack spacing={1.5} component="section" aria-label="Nhóm màu và mô hình đặt in">
     <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1} flexWrap="wrap">
@@ -68,6 +70,12 @@ export function OrderColorConfigurator({ url, format, failed, assignments, singl
       </Stack>}
     {(failed || previewFailed) && <Alert severity="error">Chưa đọc được nhóm màu. Hãy tải lại trang hoặc kiểm tra file trước khi lấy báo giá.</Alert>}
     {!ready && !failed && !previewFailed && <Typography variant="body2" color="text.secondary">Đang nhận diện nhóm màu gốc…</Typography>}
+    {ready && selectedColors.length > 1 && <Stack direction="row" gap={1} flexWrap="wrap" aria-label="Các màu in đã chọn">
+      {selectedColors.map(color => <Stack key={color.code} direction="row" alignItems="center" gap={.75}
+        sx={{ px: 1.25, py: .65, border: '1px solid', borderColor: 'divider', borderRadius: 10 }}>
+        {swatch(color.hex)}<Typography variant="caption" fontWeight={650}>{color.label}</Typography>
+      </Stack>)}
+    </Stack>}
     {!!groups?.length && <>
       <Typography variant="body2" color="text.secondary">Bấm nhóm màu hoặc bấm lên mô hình để xem vùng tương ứng. Chọn màu in thay thế cho từng nhóm.</Typography>
       {groups.map(group => {

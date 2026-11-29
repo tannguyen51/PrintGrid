@@ -138,9 +138,10 @@ function ThreeMfModel({ url, fit, plate, onInfo, colorOverrides, selectedColorGr
   { url: string; fit: boolean; plate: string; onInfo: (url: string, info: ThreeMfInfo) => void } & ColorInteraction) {
   const source = useLoader(ThreeMfPreviewLoader, url)
   const fallback = usePreviewColor(source, colorOverrides?.all)
+  const standard = !!source.userData.standard
   const invalidate = useThree(state => state.invalidate)
   const object = useMemo(() => {
-    if (!source.userData.plates) return fallback
+    if (!source.userData.plates || standard) return fallback
     const selected = source.clone(false)
     for (const child of source.children) {
       if (plate === 'ALL' || child.userData.plate === plate) {
@@ -150,10 +151,11 @@ function ThreeMfModel({ url, fit, plate, onInfo, colorOverrides, selectedColorGr
       }
     }
     return selected
-  }, [source, plate, fallback])
+  }, [source, plate, fallback, standard])
   useEffect(() => {
     if (!source.userData.plates) return
-    object.children.forEach(child => {
+    const paint = (child: THREE.Object3D) => {
+      if (!(child instanceof THREE.Mesh)) return
       const mesh = child as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>
       const id = groupIdForSlot(mesh.userData.slot)
       const dimmed = !!selectedColorGroup && selectedColorGroup !== id
@@ -165,17 +167,25 @@ function ThreeMfModel({ url, fit, plate, onInfo, colorOverrides, selectedColorGr
       mesh.material.emissiveIntensity = selectedColorGroup === id ? .12 : 0
       mesh.material.needsUpdate = true
       mesh.renderOrder = dimmed ? 1 : 0
-    })
+    }
+    if (standard) fallback.traverse(paint)
+    else object.children.forEach(paint)
     invalidate()
-  }, [object, source, colorOverrides, selectedColorGroup, invalidate])
+  }, [object, fallback, source, standard, colorOverrides, selectedColorGroup, invalidate])
   useEffect(() => () => {
-    if (source.userData.plates) object.children.forEach(child => (child as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material.dispose())
-  }, [object, source])
+    if (source.userData.plates && !standard)
+      object.children.forEach(child => (child as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material.dispose())
+  }, [object, source, standard])
   useEffect(() => {
     onInfo(url, { palette: source.userData.palette ?? [], plates: source.userData.plates ?? [], surfacePainting: !!source.userData.surfacePainting,
-      slots: [...new Set(source.children.map(c => c.userData.slot as number).filter(Boolean))].sort((a, b) => a - b) })
+      slots: (() => {
+        const slots: number[] = []
+        source.traverse(child => { if (child.userData.slot) slots.push(child.userData.slot as number) })
+        return [...new Set(slots)].sort((a, b) => a - b)
+      })() })
   }, [source, url, onInfo])
-  return <Fitted object={object} fit={fit}><primitive object={object} onClick={onColorGroupSelect ? (event: { stopPropagation: () => void; object: THREE.Object3D }) => {
+  const displayed = standard ? fallback : object
+  return <Fitted object={displayed} fit={fit}><primitive object={displayed} onClick={onColorGroupSelect ? (event: { stopPropagation: () => void; object: THREE.Object3D }) => {
     const slot = event.object.userData.slot
     if (!slot) return
     event.stopPropagation()

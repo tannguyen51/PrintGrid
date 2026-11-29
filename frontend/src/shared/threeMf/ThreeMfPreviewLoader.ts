@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, DoubleSide, FileLoader, Group, Loader, Mesh, MeshStandardMaterial } from 'three'
+import { BufferAttribute, BufferGeometry, Color, DoubleSide, FileLoader, Group, Loader, Mesh, MeshStandardMaterial } from 'three'
 import { ThreeMFLoader } from 'three/examples/jsm/loaders/3MFLoader.js'
 import type { BambuPreview } from './parseBambu'
 
@@ -16,7 +16,26 @@ export class ThreeMfPreviewLoader extends Loader<Group> {
       worker.onmessage = (event: MessageEvent<{ preview?: BambuPreview; standard?: ArrayBuffer; error?: string }>) => {
         try {
           if (event.data.error) throw new Error(event.data.error)
-          if (event.data.standard) { onLoad(new ThreeMFLoader(this.manager).parse(event.data.standard)); return }
+          if (event.data.standard) {
+            const group = new ThreeMFLoader(this.manager).parse(event.data.standard)
+            // ThreeMFLoader keeps standard 3MF colours visually but does not expose
+            // material groups to the customer configurator. Add stable colour slots
+            // so every source colour can be displayed and configured independently.
+            const palette: string[] = []
+            const slots = new Map<string, number>()
+            group.traverse(child => {
+              if (!(child instanceof Mesh)) return
+              const material = Array.isArray(child.material) ? child.material[0] : child.material
+              const value = 'color' in material ? (material.color as Color).getHexString().toUpperCase() : 'FFFFFF'
+              const hex = `#${value}`
+              let slot = slots.get(hex)
+              if (!slot) { palette.push(hex); slot = palette.length; slots.set(hex, slot) }
+              child.userData = { ...child.userData, slot, plate: '1' }
+            })
+            group.userData = { ...group.userData, palette, plates: ['1'], standard: true, surfacePainting: false }
+            onLoad(group)
+            return
+          }
           const preview = event.data.preview!
           const group = new Group()
           for (const part of preview.meshes) {
