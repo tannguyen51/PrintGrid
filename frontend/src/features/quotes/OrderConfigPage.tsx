@@ -147,13 +147,25 @@ export default function OrderConfigPage() {
   const addressValid = !!street.trim() && street.trim().length <= 200 && !!ward.trim() && ward.trim().length <= 100
     && !!district.trim() && district.trim().length <= 100 && !!city.trim() && city.trim().length <= 100 && postalCode.trim().length <= 20
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+  const tomorrow = (() => {
+    const value = new Date(`${today}T00:00:00Z`)
+    value.setUTCDate(value.getUTCDate() + 1)
+    return value.toISOString().slice(0, 10)
+  })()
+  // Fetch once as soon as the quote is ready, before the customer opens the
+  // calendar. The returned earliest date becomes the calendar's hard minimum.
+  const deliveryPreviewDate = requestedDeliveryDate > today ? requestedDeliveryDate : tomorrow
   const delivery = useQuery({
-    queryKey: ['delivery-preview', quote?.id, requestedDeliveryDate],
-    enabled: (quote?.status === 'Ready' || quote?.status === 'Draft') && requestedDeliveryDate > today,
+    queryKey: ['delivery-preview', quote?.id, deliveryPreviewDate],
+    enabled: quote?.status === 'Ready' || quote?.status === 'Draft',
     queryFn: () => apiClient.post<{ earliestDeliveryDate: string; promisedDeliveryDate: string; canMeetRequestedDate: boolean }>('/orders/delivery-preview',
-      { quoteId: quote!.id, requestedDeliveryDate }).then(r => r.data),
+      { quoteId: quote!.id, requestedDeliveryDate: deliveryPreviewDate }).then(r => r.data),
+    placeholderData: previous => previous,
     staleTime: 0,
   })
+  const earliestDeliveryDate = delivery.data?.earliestDeliveryDate
+  const minimumDeliveryDate = earliestDeliveryDate ?? tomorrow
+  const selectedDeliveryDateInvalid = !!requestedDeliveryDate && requestedDeliveryDate < minimumDeliveryDate
   const [orderError, setOrderError] = useState<string | null>(null)
   const [acceptTerms, setAcceptTerms] = useState(false)
   const configKey = JSON.stringify([modelId, material, colors, colorAssignments, sizeCode, polishing, layerIndex, infill, quantity, techConstraints ?? {}, pinnedModelId])
@@ -494,10 +506,15 @@ export default function OrderConfigPage() {
                   <OrderShippingAddress value={shippingAddress} onChange={setShippingAddress} />
                   <TextField required type="date" label="Ngày giao hàng mong muốn" value={requestedDeliveryDate}
                     onChange={e => setRequestedDeliveryDate(e.target.value)} InputLabelProps={{ shrink: true }}
-                    inputProps={{ min: today }} error={!!requestedDeliveryDate && requestedDeliveryDate <= today}
-                    helperText="Hệ thống kiểm tra lại lịch sản xuất và thời gian vận chuyển trước khi cam kết." />
+                    inputProps={{ min: minimumDeliveryDate }} error={selectedDeliveryDateInvalid}
+                    helperText={earliestDeliveryDate
+                      ? `Chỉ có thể chọn từ ngày ${new Date(`${earliestDeliveryDate}T00:00:00`).toLocaleDateString('vi-VN')} do cần thời gian sản xuất và vận chuyển.`
+                      : 'Đang xác định ngày giao sớm nhất theo lịch sản xuất và thời gian vận chuyển.'} />
                   {delivery.isFetching && <Typography role="status">Đang kiểm tra khả năng giao hàng…</Typography>}
                   {delivery.isError && <Alert severity="error">{serverMessage(delivery.error, 'Không kiểm tra được lịch giao hàng.')} <Button onClick={() => void delivery.refetch()}>Thử lại</Button></Alert>}
+                  {selectedDeliveryDateInvalid && earliestDeliveryDate && <Alert severity="warning">
+                    Ngày đã chọn không khả thi. Vui lòng chọn từ ngày {new Date(`${earliestDeliveryDate}T00:00:00`).toLocaleDateString('vi-VN')} trở đi.
+                  </Alert>}
                   {delivery.data && <Alert severity={delivery.data.canMeetRequestedDate ? 'success' : 'warning'}>
                     Ngày giao sớm nhất dự kiến: {new Date(`${delivery.data.earliestDeliveryDate}T00:00:00`).toLocaleDateString('vi-VN')}.
                     {delivery.data.canMeetRequestedDate ? ` Ngày cam kết: ${new Date(`${delivery.data.promisedDeliveryDate}T00:00:00`).toLocaleDateString('vi-VN')}.` : ' Vui lòng chọn ngày mong muốn từ ngày này trở đi.'}
