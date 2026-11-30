@@ -28,4 +28,5 @@ public record OrderItemDto(
     string ModelBindingKind = "không",
     Guid? PinnedModelId = null,
     string BindingLevel = "bắt_buộc",
-    Guid? ReferenceOrderLineId = null);
+    Guid? ReferenceOrderLineId = null,
+    IReadOnlyList<string>? ColorCodes = null);

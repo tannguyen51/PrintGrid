@@ -20,7 +20,10 @@ public sealed record TrialPlacementLine(
 public sealed record TrialPlacementResult(
     DateOnly PromisedDeliveryDate,
     string Basis,
-    string? CustomerBasis = null);
+    string? CustomerBasis = null,
+    DateTime? EstimatedPrintCompleteUtc = null,
+    int? TransitDaysToHub = null,
+    int? HubProcessingDays = null);
 
 /// <summary>
 /// Cross-module seam (FR-SCHED-005): the Scheduling module answers what the Customer

@@ -108,6 +108,53 @@ public class ModelsController(
         return File(stream, ContentTypeFor(Path.GetExtension(storageKey)), enableRangeProcessing: true);
     }
 
+    [HttpGet("{modelId:guid}/colors")]
+    public async Task<IActionResult> GetModelColors(Guid modelId, CancellationToken cancellationToken)
+    {
+        var customerId = User.GetCustomerId();
+        if (customerId is null) return Forbid();
+
+        var model = await models.GetByIdForCustomerAsync(customerId.Value, modelId, cancellationToken);
+        if (model is null)
+            return NotFound(new { error = new { code = "not_found", message = $"Model with id '{modelId}' was not found" } });
+
+        var format = (model.FileFormat ?? string.Empty).TrimStart('.').ToUpperInvariant();
+        if (string.IsNullOrWhiteSpace(model.StorageKey))
+        {
+            return Ok(new ModelColorsResponse(model.Id, format, false, 0, []));
+        }
+
+        var separator = model.StorageKey.IndexOf('/');
+        if (separator <= 0 || separator == model.StorageKey.Length - 1)
+        {
+            return Ok(new ModelColorsResponse(model.Id, format, false, 0, []));
+        }
+
+        try
+        {
+            await using var source = await files.DownloadAsync(
+                model.StorageKey[..separator], model.StorageKey[(separator + 1)..], cancellationToken);
+            using var buffer = new MemoryStream();
+            var chunk = new byte[65536];
+            int read;
+            while ((read = await source.ReadAsync(chunk, cancellationToken)) > 0)
+            {
+                if (buffer.Length + read > _uploadOptions.MaxFileBytes)
+                    throw new InvalidDataException("File vượt giới hạn kích thước cho phép.");
+                buffer.Write(chunk, 0, read);
+            }
+            buffer.Position = 0;
+
+            var regions = PrintGrid.Infrastructure.Shared.Slicing.QuoteMesh.ReadColorRegions(buffer, format);
+            var supportsMultiColor = format == "3MF";
+            return Ok(new ModelColorsResponse(model.Id, format, supportsMultiColor, regions.Count, regions));
+        }
+        catch (InvalidDataException ex)
+        {
+            return Ok(new ModelColorsResponse(model.Id, format, format == "3MF", 0, [], ex.Message));
+        }
+    }
+
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateModelRequest request, CancellationToken cancellationToken)
     {
@@ -339,3 +386,11 @@ public record UploadModelRequest(
     string? Description,
     IFormFile? File,
     IReadOnlyList<string>? Tags);
+
+public record ModelColorsResponse(
+    Guid ModelId,
+    string FileFormat,
+    bool SupportsMultiColor,
+    int ColorCount,
+    IReadOnlyList<PrintGrid.Infrastructure.Shared.Slicing.QuoteMesh.ModelColorRegion> Regions,
+    string? ParseWarning = null);

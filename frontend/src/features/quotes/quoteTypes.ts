@@ -92,17 +92,58 @@ export const MATERIALS = [
   { code: 'RESIN', label: 'Resin', desc: 'Chi tiết mịn, chất lượng cao' },
 ]
 
-export const COLORS = [
-  { code: 'BLACK', label: 'Đen' },
-  { code: 'WHITE', label: 'Trắng' },
-  { code: 'SIGNALRED', label: 'Đỏ' },
-  { code: 'BLUE', label: 'Xanh dương' },
-  { code: 'GREEN', label: 'Xanh lá' },
-  { code: 'YELLOW', label: 'Vàng' },
-  { code: 'ORANGE', label: 'Cam' },
-  { code: 'GREY', label: 'Xám' },
-  { code: 'TRANSPARENT', label: 'Trong suốt' },
+export interface ModelColorRegion {
+  index: number
+  key: string
+  rawName?: string | null
+  hexColor?: string | null
+  triangleCount: number
+  suggestedColorCode: string
+}
+
+export interface ModelColorsResponse {
+  modelId: string
+  fileFormat: string
+  supportsMultiColor: boolean
+  colorCount: number
+  regions: ModelColorRegion[]
+  parseWarning?: string | null
+}
+
+export interface DeliveryPreviewResponse {
+  earliestDeliveryDate: string
+  requestedDeliveryDate: string
+  promisedDeliveryDate: string
+  canMeetRequestedDate: boolean
+  lastMileDays: number
+  estimatedHubReadyDate?: string | null
+  expectedDeliveryDate?: string | null
+  productionCompleteDate?: string | null
+  estimatedPrintMinutes?: number | null
+  labTransitDays?: number | null
+  hubProcessingDays?: number | null
+  feasibilityMessage?: string | null
+}
+
+export const COLORS: { code: string; label: string; hex: string; lightBorder?: boolean }[] = [
+  { code: 'BLACK', label: 'Đen', hex: '#1F2430' },
+  { code: 'WHITE', label: 'Trắng', hex: '#FFFFFF', lightBorder: true },
+  { code: 'SIGNALRED', label: 'Đỏ', hex: '#DC2626' },
+  { code: 'BLUE', label: 'Xanh dương', hex: '#2563EB' },
+  { code: 'GREEN', label: 'Xanh lá', hex: '#16A34A' },
+  { code: 'YELLOW', label: 'Vàng', hex: '#EAB308', lightBorder: true },
+  { code: 'ORANGE', label: 'Cam', hex: '#EA580C' },
+  { code: 'GREY', label: 'Xám', hex: '#6B7280' },
+  { code: 'TRANSPARENT', label: 'Trong suốt', hex: '#E5E7EB', lightBorder: true },
 ]
+
+export function getColorOption(code: string) {
+  return COLORS.find(c => c.code === code)
+}
+
+export function getColorLabel(code: string): string {
+  return getColorOption(code)?.label ?? code
+}
 
 export const QUALITY_GRADES = [
   { layerMm: 0.3, label: 'Draft', note: 'In nhanh, kinh tế' },

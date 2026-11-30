@@ -1,7 +1,25 @@
-import { Box, Divider, Stack, Typography } from '@mui/material'
-import type { Quote } from './quoteTypes'
+import { Box, Chip, Divider, Stack, Typography } from '@mui/material'
+import { getColorLabel, getColorOption, type Quote } from './quoteTypes'
 
 const fmt = (amount: number) => amount.toLocaleString('vi-VN')
+
+function ColorSwatch({ code }: { code: string }) {
+  const opt = getColorOption(code)
+  return (
+    <Box
+      component="span"
+      sx={{
+        display: 'inline-block',
+        width: 12,
+        height: 12,
+        borderRadius: '50%',
+        bgcolor: opt?.hex ?? '#9CA3AF',
+        border: opt?.lightBorder ? '1px solid #CBD5E1' : '1px solid rgba(0,0,0,0.12)',
+        flexShrink: 0,
+      }}
+    />
+  )
+}
 
 export function QuotePriceDetails({ quote }: { quote: Quote }) {
   // Older API deployments used promisedDeliveryDate for this same hub-ready estimate.
@@ -13,16 +31,46 @@ export function QuotePriceDetails({ quote }: { quote: Quote }) {
   return <Stack spacing={3}>
     {quote.items.map(item => {
       const calculation = item.calculation
+      const colorList = calculation?.colors && calculation.colors.length > 0
+        ? calculation.colors.map(c => c.colorCode)
+        : [item.colorCode]
       return <Box key={item.id}>
         <Typography variant="caption" color="text.disabled">CHI TIẾT</Typography>
         <Stack spacing={0.5} sx={{ mt: 0.5 }}>
-          <Row label="Vật liệu / màu" value={`${item.materialCode} · ${calculation?.colors.map(c => c.colorCode).join(', ') ?? item.colorCode}`} />
+          <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={2}>
+            <Typography variant="body2" color="text.secondary">Vật liệu / màu</Typography>
+            <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap justifyContent="flex-end" alignItems="center">
+              <Typography variant="body2" color="text.primary" sx={{ fontWeight: 600 }}>{item.materialCode} ·</Typography>
+              {colorList.map((code, idx) => (
+                <Chip
+                  key={`${idx}-${code}`}
+                  size="small"
+                  variant="outlined"
+                  icon={<ColorSwatch code={code} />}
+                  label={colorList.length > 1 ? `Vùng ${idx + 1}: ${getColorLabel(code)}` : getColorLabel(code)}
+                  sx={{ height: 24, '& .MuiChip-icon': { ml: 0.75 } }}
+                />
+              ))}
+            </Stack>
+          </Stack>
           {calculation ? <>
             <Row label="Kích thước sau điều chỉnh" value={`${fmt(calculation.widthMm)} × ${fmt(calculation.depthMm)} × ${fmt(calculation.heightMm)} mm`} />
             <Row label="Thời gian in cả đơn (ước tính)" value={`${fmt(calculation.printMinutes / 60)} giờ`} />
-            {calculation.colors.map(color => <Row key={color.colorCode}
-              label={color.pricePerKg != null ? `${color.colorCode}: ${fmt(color.grams)} g × ${fmt(color.pricePerKg)} đ/kg` : `Vật liệu ${color.colorCode}`}
-              value={color.amount != null ? `${fmt(color.amount)} đ` : `${fmt(color.grams)} g`} />)}
+            {calculation.colors.map((color, idx) => (
+              <Stack key={`${idx}-${color.colorCode}`} direction="row" justifyContent="space-between" alignItems="center" spacing={2}>
+                <Stack direction="row" spacing={0.75} alignItems="center">
+                  <ColorSwatch code={color.colorCode} />
+                  <Typography variant="body2" color="text.secondary">
+                    {color.pricePerKg != null
+                      ? `${calculation.colors.length > 1 ? `Vùng ${idx + 1} · ` : ''}${getColorLabel(color.colorCode)}: ${fmt(color.grams)} g × ${fmt(color.pricePerKg)} đ/kg`
+                      : `Vật liệu ${getColorLabel(color.colorCode)}`}
+                  </Typography>
+                </Stack>
+                <Typography variant="body2" color="text.primary" sx={{ fontWeight: 600, textAlign: 'right' }}>
+                  {color.amount != null ? `${fmt(color.amount)} đ` : `${fmt(color.grams)} g`}
+                </Typography>
+              </Stack>
+            ))}
             <Row label="Vật liệu cả đơn" value={`${fmt(calculation.materialAmount)} đ`} />
             <Row label={calculation.pricePerHour != null ? `Giờ máy (${fmt(calculation.pricePerHour)} đ/giờ)` : 'Giờ máy'} value={`${fmt(calculation.machineAmount)} đ`} />
             <Row label={calculation.failureRate != null ? `Dự phòng lỗi (${fmt(calculation.failureRate * 100)}%)` : 'Dự phòng lỗi'} value={`${fmt(calculation.failureAllowance)} đ`} />

@@ -25,9 +25,10 @@ import {
   Typography,
 } from '@mui/material'
 import { ArrowBackRounded, ArrowForwardRounded, ExpandMoreRounded, PriceCheckRounded } from '@mui/icons-material'
-import type { Quote } from './quoteTypes'
-import { COLORS, INFILL_OPTIONS, MATERIALS, QUALITY_GRADES } from './quoteTypes'
+import type { DeliveryPreviewResponse, Quote } from './quoteTypes'
+import { COLORS, INFILL_OPTIONS, MATERIALS, QUALITY_GRADES, getColorLabel, getColorOption } from './quoteTypes'
 import { useCreateQuote, usePlaceOrder, useQuote, useQuotes } from './useQuotes'
+import { useModel, useModelColors } from '../models/useModels'
 import { QuotePriceDetails } from './QuotePriceDetails'
 import { useAuth } from '../../app/AuthContext'
 import TechConstraintsSelector from './TechConstraintsSelector'
@@ -71,6 +72,10 @@ export default function OrderConfigPage() {
   useEffect(() => {
     if (quoteStatus.data) setQuote(current => current?.id === quoteStatus.data.id ? quoteStatus.data : current)
   }, [quoteStatus.data])
+  const modelQuery = useModel(modelId)
+  const modelColorsQuery = useModelColors(modelId)
+  const initializedModelRef = useRef<string | null>(null)
+
   const [street, setStreet] = useState('')
   const [ward, setWard] = useState('')
   const [district, setDistrict] = useState('')
@@ -80,11 +85,41 @@ export default function OrderConfigPage() {
   const addressValid = !!street.trim() && street.trim().length <= 200 && !!ward.trim() && ward.trim().length <= 100
     && !!district.trim() && district.trim().length <= 100 && !!city.trim() && city.trim().length <= 100 && postalCode.trim().length <= 20
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+  const tomorrow = (() => {
+    const d = new Date(`${today}T00:00:00`)
+    d.setDate(d.getDate() + 1)
+    return new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' }).format(d)
+  })()
+  const fmtDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' })
+
+  const validColorCode = (code: string | undefined) => COLORS.some(c => c.code === code) ? code! : 'BLACK'
+  const detectedRegions = modelColorsQuery.data?.regions ?? []
+  const isMultiColorModel = detectedRegions.length >= 2
+
+  useEffect(() => {
+    initializedModelRef.current = null
+    setQuote(null)
+    setRequestedDeliveryDate('')
+    setOrderError(null)
+  }, [modelId])
+
+  useEffect(() => {
+    if (!modelId || !modelColorsQuery.data || initializedModelRef.current === modelId) return
+    initializedModelRef.current = modelId
+    const regions = modelColorsQuery.data.regions
+    if (regions.length > 0) {
+      const next = regions.map(r => validColorCode(r.suggestedColorCode))
+      setColors(next)
+      setColor(next[0])
+    }
+  }, [modelId, modelColorsQuery.data])
+
+  const quoteActiveForPreview = Boolean(quote && (quote.status === 'Ready' || quote.status === 'Draft'))
   const delivery = useQuery({
-    queryKey: ['delivery-preview', quote?.id, requestedDeliveryDate],
-    enabled: quote?.status === 'Ready' && requestedDeliveryDate > today,
-    queryFn: () => apiClient.post<{ earliestDeliveryDate: string; promisedDeliveryDate: string; canMeetRequestedDate: boolean }>('/orders/delivery-preview',
-      { quoteId: quote!.id, requestedDeliveryDate }).then(r => r.data),
+    queryKey: ['delivery-preview', quote?.id, requestedDeliveryDate || 'earliest'],
+    enabled: quoteActiveForPreview,
+    queryFn: () => apiClient.post<DeliveryPreviewResponse>('/orders/delivery-preview',
+      { quoteId: quote!.id, requestedDeliveryDate: requestedDeliveryDate || null }).then(r => r.data),
     staleTime: 0,
   })
   const [orderError, setOrderError] = useState<string | null>(null)
@@ -254,8 +289,16 @@ export default function OrderConfigPage() {
             Đặt in model
           </Typography>
           <Typography color="text.secondary">
-            Bước 1 — chọn cấu hình in · Bước 2 — xem giá in & nhập địa chỉ nhận
+            Bước 1 — chọn cấu hình in · Bước 2 — xem giá in, kiểm tra ngày nhận hàng & nhập địa chỉ
           </Typography>
+          {modelQuery.data && (
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+              Model: <strong>{modelQuery.data.name}</strong> · {modelQuery.data.fileFormat}
+              {modelQuery.data.boundingWidthMm != null && modelQuery.data.boundingDepthMm != null && modelQuery.data.boundingHeightMm != null
+                ? ` · ${modelQuery.data.boundingWidthMm.toFixed(0)} × ${modelQuery.data.boundingDepthMm.toFixed(0)} × ${modelQuery.data.boundingHeightMm.toFixed(0)} mm`
+                : ''}
+            </Typography>
+          )}
         </Box>
 
         {configError && <Alert severity="error">{configError}</Alert>}
@@ -265,28 +308,210 @@ export default function OrderConfigPage() {
           <Stack spacing={3}>
             <Typography sx={{ fontWeight: 700, color: 'text.primary', fontSize: '1.05rem' }}>Cấu hình in</Typography>
 
-            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2.5}>
-              <FormControl fullWidth>
-                <InputLabel>Vật liệu</InputLabel>
-                <Select value={material} label="Vật liệu" onChange={(e) => setMaterial(e.target.value)}>
-                  {MATERIALS.map((m) => (
-                    <MenuItem key={m.code} value={m.code}>{m.label} — {m.desc}</MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
+            <FormControl fullWidth>
+              <InputLabel>Vật liệu</InputLabel>
+              <Select value={material} label="Vật liệu" onChange={(e) => setMaterial(e.target.value)}>
+                {MATERIALS.map((m) => (
+                  <MenuItem key={m.code} value={m.code}>{m.label} — {m.desc}</MenuItem>
+                ))}
+              </Select>
+            </FormControl>
 
-              <FormControl sx={{ width: { xs: '100%', sm: 180 } }}>
-                <InputLabel>Màu sắc</InputLabel>
-                <Select multiple value={colors} label="Màu sắc" onChange={(e) => {
-                  const values = typeof e.target.value === 'string' ? e.target.value.split(',') : e.target.value
-                  if (values.length) { setColors(values); setColor(values[0]) }
-                }}>
-                  {COLORS.map((c) => (
-                    <MenuItem key={c.code} value={c.code}>{c.label}</MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
-            </Stack>
+            {/* Color configuration */}
+            <Box>
+              <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }} flexWrap="wrap" gap={1}>
+                <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.primary' }}>
+                  Màu sắc của mô hình
+                </Typography>
+                {isMultiColorModel && (
+                  <Button
+                    size="small"
+                    variant="text"
+                    onClick={() => {
+                      const next = detectedRegions.map(r => validColorCode(r.suggestedColorCode))
+                      setColors(next)
+                      setColor(next[0])
+                    }}
+                  >
+                    Khôi phục màu theo mô hình
+                  </Button>
+                )}
+              </Stack>
+
+              {modelColorsQuery.isLoading ? (
+                <Stack direction="row" spacing={1} alignItems="center" sx={{ py: 1 }}>
+                  <CircularProgress size={16} />
+                  <Typography variant="body2" color="text.secondary">Đang đọc màu sắc của mô hình…</Typography>
+                </Stack>
+              ) : isMultiColorModel ? (
+                <Stack spacing={1.5} sx={{ p: 2, borderRadius: 2, border: '1px solid #E8EBF2', bgcolor: 'rgba(111,85,255,0.03)' }}>
+                  <Alert severity="info" sx={{ py: 0.5 }}>
+                    Mô hình có <strong>{detectedRegions.length} màu / vùng vật liệu</strong>. Tất cả màu của mô hình được hiển thị đầy đủ bên dưới:
+                  </Alert>
+
+                  <Stack direction="row" gap={1} flexWrap="wrap">
+                    {detectedRegions.map((region, idx) => {
+                      const selectedCode = colors[idx] ?? validColorCode(region.suggestedColorCode)
+                      const opt = getColorOption(selectedCode)
+                      return (
+                        <Chip
+                          key={`${region.key}-${idx}`}
+                          size="small"
+                          variant="outlined"
+                          icon={
+                            <Box
+                              component="span"
+                              sx={{
+                                width: 12,
+                                height: 12,
+                                borderRadius: '50%',
+                                bgcolor: region.hexColor ?? opt?.hex ?? '#9CA3AF',
+                                border: opt?.lightBorder || region.hexColor === '#FFFFFF' ? '1px solid #CBD5E1' : '1px solid rgba(0,0,0,0.12)',
+                                ml: 0.75,
+                              }}
+                            />
+                          }
+                          label={`Vùng ${idx + 1}: ${getColorLabel(selectedCode)}${region.rawName ? ` (gốc: ${region.rawName})` : ''}`}
+                        />
+                      )
+                    })}
+                  </Stack>
+
+                  {detectedRegions.map((region, idx) => {
+                    const currentCode = colors[idx] ?? validColorCode(region.suggestedColorCode)
+                    const currentOpt = getColorOption(currentCode)
+                    return (
+                      <Stack
+                        key={`${region.key}-${idx}`}
+                        direction={{ xs: 'column', sm: 'row' }}
+                        spacing={1.5}
+                        alignItems={{ xs: 'stretch', sm: 'center' }}
+                        justifyContent="space-between"
+                      >
+                        <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
+                          <Box
+                            component="span"
+                            sx={{
+                              width: 16,
+                              height: 16,
+                              borderRadius: '50%',
+                              flexShrink: 0,
+                              bgcolor: region.hexColor ?? currentOpt?.hex ?? '#9CA3AF',
+                              border: region.hexColor === '#FFFFFF' ? '1px solid #CBD5E1' : '1px solid rgba(0,0,0,0.15)',
+                            }}
+                          />
+                          <Box sx={{ minWidth: 0 }}>
+                            <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.primary' }}>
+                              Vùng {idx + 1}
+                            </Typography>
+                            <Typography variant="caption" color="text.secondary">
+                              {region.rawName ? `Tên gốc: ${region.rawName}` : 'Vùng vật liệu'}
+                              {region.hexColor ? ` · ${region.hexColor}` : ''}
+                            </Typography>
+                          </Box>
+                        </Stack>
+
+                        <FormControl size="small" sx={{ minWidth: { xs: '100%', sm: 220 } }}>
+                          <InputLabel>Chọn màu in vùng {idx + 1}</InputLabel>
+                          <Select
+                            value={currentCode}
+                            label={`Chọn màu in vùng ${idx + 1}`}
+                            onChange={(e) => {
+                              const next = detectedRegions.map((r, i) =>
+                                i === idx ? e.target.value : (colors[i] ?? validColorCode(r.suggestedColorCode)))
+                              setColors(next)
+                              setColor(next[0])
+                            }}
+                          >
+                            {COLORS.map((c) => (
+                              <MenuItem key={c.code} value={c.code}>
+                                <Stack direction="row" spacing={1} alignItems="center">
+                                  <Box
+                                    component="span"
+                                    sx={{
+                                      width: 12,
+                                      height: 12,
+                                      borderRadius: '50%',
+                                      bgcolor: c.hex,
+                                      border: c.lightBorder ? '1px solid #CBD5E1' : '1px solid rgba(0,0,0,0.12)',
+                                    }}
+                                  />
+                                  <span>{c.label}</span>
+                                </Stack>
+                              </MenuItem>
+                            ))}
+                          </Select>
+                        </FormControl>
+                      </Stack>
+                    )
+                  })}
+
+                  {modelColorsQuery.data?.supportsMultiColor === false && (
+                    <Typography variant="caption" color="text.secondary">
+                      Lưu ý: Định dạng {modelColorsQuery.data.fileFormat} hiển thị đầy đủ các màu gốc; để máy tự động tách vùng in nhiều màu, vui lòng sử dụng file 3MF có phân vùng vật liệu.
+                    </Typography>
+                  )}
+                </Stack>
+              ) : (
+                <FormControl fullWidth>
+                  <InputLabel>Màu sắc</InputLabel>
+                  {modelQuery.data?.fileFormat && !['3MF'].includes(modelQuery.data.fileFormat.toUpperCase()) ? (
+                    <Select
+                      value={colors[0] ?? color}
+                      label="Màu sắc"
+                      onChange={(e) => {
+                        setColors([e.target.value])
+                        setColor(e.target.value)
+                      }}
+                    >
+                      {COLORS.map((c) => (
+                        <MenuItem key={c.code} value={c.code}>
+                          <Stack direction="row" spacing={1} alignItems="center">
+                            <Box component="span" sx={{ width: 12, height: 12, borderRadius: '50%', bgcolor: c.hex, border: c.lightBorder ? '1px solid #CBD5E1' : '1px solid rgba(0,0,0,0.12)' }} />
+                            <span>{c.label}</span>
+                          </Stack>
+                        </MenuItem>
+                      ))}
+                    </Select>
+                  ) : (
+                    <Select
+                      multiple
+                      value={colors}
+                      label="Màu sắc"
+                      onChange={(e) => {
+                        const values = typeof e.target.value === 'string' ? e.target.value.split(',') : e.target.value
+                        if (values.length) { setColors(values); setColor(values[0]) }
+                      }}
+                      renderValue={(selected) => (
+                        <Stack direction="row" gap={0.75} flexWrap="wrap">
+                          {(selected as string[]).map((code, idx) => {
+                            const opt = getColorOption(code)
+                            return (
+                              <Chip
+                                key={`${idx}-${code}`}
+                                size="small"
+                                icon={<Box component="span" sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: opt?.hex ?? '#9CA3AF', border: opt?.lightBorder ? '1px solid #CBD5E1' : '1px solid rgba(0,0,0,0.12)', ml: 0.5 }} />}
+                                label={getColorLabel(code)}
+                              />
+                            )
+                          })}
+                        </Stack>
+                      )}
+                    >
+                      {COLORS.map((c) => (
+                        <MenuItem key={c.code} value={c.code}>
+                          <Checkbox checked={colors.includes(c.code)} size="small" />
+                          <Stack direction="row" spacing={1} alignItems="center">
+                            <Box component="span" sx={{ width: 12, height: 12, borderRadius: '50%', bgcolor: c.hex, border: c.lightBorder ? '1px solid #CBD5E1' : '1px solid rgba(0,0,0,0.12)' }} />
+                            <span>{c.label}</span>
+                          </Stack>
+                        </MenuItem>
+                      ))}
+                    </Select>
+                  )}
+                </FormControl>
+              )}
+            </Box>
 
             <FormControl fullWidth>
               <InputLabel>Kích thước</InputLabel>
@@ -298,7 +523,7 @@ export default function OrderConfigPage() {
               </Select>
             </FormControl>
             <Typography variant="body2" color="text.secondary">Các cạnh được thay đổi cùng tỷ lệ. Chọn nhiều màu trên một mô hình cần file 3MF có vùng vật liệu riêng; thứ tự màu chọn tương ứng thứ tự vùng vật liệu trong file.</Typography>
-            {colors.length > 1 && <Stack direction="row" gap={1} flexWrap="wrap">{colors.map((c, i) => <Chip key={c} label={`Vùng ${i + 1}: ${COLORS.find(x => x.code === c)?.label ?? c}`} />)}</Stack>}
+            {!isMultiColorModel && colors.length > 1 && <Stack direction="row" gap={1} flexWrap="wrap">{colors.map((c, i) => <Chip key={`${i}-${c}`} label={`Vùng ${i + 1}: ${getColorLabel(c)}`} />)}</Stack>}
             <FormControlLabel control={<Checkbox checked={polishing} onChange={e => setPolishing(e.target.checked)} />} label="Thêm dịch vụ đánh bóng" />
 
             <Box>
@@ -355,7 +580,7 @@ export default function OrderConfigPage() {
                 color="primary"
                 size="large"
                 onClick={handleGetQuote}
-                disabled={createQuote.isPending}
+                disabled={createQuote.isPending || modelColorsQuery.isLoading}
                 endIcon={createQuote.isPending ? <CircularProgress size={18} color="inherit" /> : <PriceCheckRounded />}
               >
                 {createQuote.isPending ? 'Đang phân tích…' : 'Nhận báo giá'}
@@ -421,16 +646,98 @@ export default function OrderConfigPage() {
                     <TextField required label="Tỉnh/Thành phố" value={city} onChange={(e) => setCity(e.target.value)} inputProps={{ maxLength: 100 }} fullWidth />
                     <TextField label="Mã bưu điện" value={postalCode} onChange={(e) => setPostalCode(e.target.value)} inputProps={{ maxLength: 20 }} sx={{ width: { xs: '100%', sm: 180 } }} />
                   </Stack>
-                  <TextField required type="date" label="Ngày giao hàng mong muốn" value={requestedDeliveryDate}
-                    onChange={e => setRequestedDeliveryDate(e.target.value)} InputLabelProps={{ shrink: true }}
-                    inputProps={{ min: today }} error={!!requestedDeliveryDate && requestedDeliveryDate <= today}
-                    helperText="Hệ thống kiểm tra lại lịch sản xuất và thời gian vận chuyển trước khi cam kết." />
-                  {delivery.isFetching && <Typography role="status">Đang kiểm tra khả năng giao hàng…</Typography>}
-                  {delivery.isError && <Alert severity="error">{serverMessage(delivery.error, 'Không kiểm tra được lịch giao hàng.')} <Button onClick={() => void delivery.refetch()}>Thử lại</Button></Alert>}
-                  {delivery.data && <Alert severity={delivery.data.canMeetRequestedDate ? 'success' : 'warning'}>
-                    Ngày giao sớm nhất dự kiến: {new Date(`${delivery.data.earliestDeliveryDate}T00:00:00`).toLocaleDateString('vi-VN')}.
-                    {delivery.data.canMeetRequestedDate ? ` Ngày cam kết: ${new Date(`${delivery.data.promisedDeliveryDate}T00:00:00`).toLocaleDateString('vi-VN')}.` : ' Vui lòng chọn ngày mong muốn từ ngày này trở đi.'}
-                  </Alert>}
+                  <TextField
+                    required
+                    type="date"
+                    label="Ngày giao hàng mong muốn"
+                    value={requestedDeliveryDate}
+                    onChange={e => setRequestedDeliveryDate(e.target.value)}
+                    InputLabelProps={{ shrink: true }}
+                    inputProps={{ min: tomorrow }}
+                    error={!!requestedDeliveryDate && (requestedDeliveryDate <= today || (delivery.data != null && !delivery.data.canMeetRequestedDate))}
+                    helperText={
+                      !!requestedDeliveryDate && requestedDeliveryDate <= today
+                        ? 'Ngày giao hàng mong muốn phải sau ngày hiện tại.'
+                        : delivery.data && requestedDeliveryDate > today && !delivery.data.canMeetRequestedDate
+                          ? `Ngày này không khả thi. Vui lòng chọn từ ${fmtDate(delivery.data.earliestDeliveryDate)} trở đi.`
+                          : 'Chọn ngày để xem ngay ngày dự kiến nhận hàng dựa trên thời gian sản xuất và vận chuyển.'
+                    }
+                  />
+
+                  {delivery.isFetching && (
+                    <Alert severity="info" icon={<CircularProgress size={16} />} role="status">
+                      Đang kiểm tra lịch sản xuất và thời gian vận chuyển…
+                    </Alert>
+                  )}
+
+                  {delivery.isError && (
+                    <Alert severity="error" action={<Button color="inherit" size="small" onClick={() => void delivery.refetch()}>Thử lại</Button>}>
+                      {serverMessage(delivery.error, 'Không kiểm tra được lịch giao hàng.')}
+                    </Alert>
+                  )}
+
+                  {delivery.data && (
+                    <Stack spacing={1.25}>
+                      {!requestedDeliveryDate ? (
+                        <Alert
+                          severity="info"
+                          action={
+                            <Button
+                              color="inherit"
+                              size="small"
+                              onClick={() => setRequestedDeliveryDate(delivery.data!.earliestDeliveryDate)}
+                            >
+                              Chọn ngày sớm nhất ({fmtDate(delivery.data.earliestDeliveryDate)})
+                            </Button>
+                          }
+                        >
+                          Ngày dự kiến có thể nhận hàng sớm nhất: <strong>{fmtDate(delivery.data.earliestDeliveryDate)}</strong>. Hãy chọn ngày giao hàng mong muốn để xác nhận.
+                        </Alert>
+                      ) : requestedDeliveryDate > today && delivery.data.canMeetRequestedDate ? (
+                        <Alert severity="success">
+                          Ngày giao hàng khả thi — Ngày dự kiến có thể nhận hàng: <strong>{fmtDate(delivery.data.expectedDeliveryDate ?? delivery.data.promisedDeliveryDate)}</strong>
+                          {' '}(sớm nhất có thể: {fmtDate(delivery.data.earliestDeliveryDate)}).
+                          {quote.status === 'Draft' ? ' Báo giá đang chờ Ops duyệt trước khi bạn có thể đặt hàng.' : ''}
+                        </Alert>
+                      ) : (
+                        <Alert
+                          severity="warning"
+                          action={
+                            <Button
+                              color="inherit"
+                              size="small"
+                              onClick={() => setRequestedDeliveryDate(delivery.data!.earliestDeliveryDate)}
+                            >
+                              Chọn ngày sớm nhất ({fmtDate(delivery.data.earliestDeliveryDate)})
+                            </Button>
+                          }
+                        >
+                          {delivery.data.feasibilityMessage || `Ngày ${fmtDate(requestedDeliveryDate)} chưa khả thi.`}
+                          {' '}Ngày dự kiến có thể nhận hàng sớm nhất: <strong>{fmtDate(delivery.data.earliestDeliveryDate)}</strong>.
+                        </Alert>
+                      )}
+
+                      <Box sx={{ p: 1.5, borderRadius: 2, border: '1px solid #E8EBF2', bgcolor: 'rgba(111,85,255,0.03)' }}>
+                        <Typography variant="caption" color="text.disabled" sx={{ display: 'block', mb: 0.75 }}>
+                          CHI TIẾT THỜI GIAN DỰ KIẾN
+                        </Typography>
+                        <Stack spacing={0.5}>
+                          <Typography variant="body2" color="text.secondary">
+                            • Thời gian sản xuất ước tính: <strong>{delivery.data.estimatedPrintMinutes ? `${(delivery.data.estimatedPrintMinutes / 60).toFixed(1)} giờ` : 'theo lịch máy'}</strong>
+                            {delivery.data.productionCompleteDate ? ` (xong dự kiến ${fmtDate(delivery.data.productionCompleteDate)})` : ''}
+                          </Typography>
+                          <Typography variant="body2" color="text.secondary">
+                            • Vận chuyển xưởng → hub & kiểm tra tại hub: <strong>{(delivery.data.labTransitDays ?? 0) + (delivery.data.hubProcessingDays ?? 1)} ngày</strong>
+                            {delivery.data.estimatedHubReadyDate ? ` (sẵn sàng tại hub ${fmtDate(delivery.data.estimatedHubReadyDate)})` : ''}
+                          </Typography>
+                          <Typography variant="body2" color="text.secondary">
+                            • Vận chuyển giao tới khách: <strong>{delivery.data.lastMileDays} ngày</strong>
+                            {` → dự kiến nhận sớm nhất ${fmtDate(delivery.data.earliestDeliveryDate)}`}
+                          </Typography>
+                        </Stack>
+                      </Box>
+                    </Stack>
+                  )}
                   <Typography variant="body2" color="text.secondary">Đơn từ 5 sản phẩm do điều phối viên phân công. Đơn nhỏ chỉ được tự gán sau khi đủ cọc và có lịch phù hợp.</Typography>
                 </Stack>
               </Box>
@@ -452,6 +759,11 @@ export default function OrderConfigPage() {
               />
 
               {orderBlockReason && quote.status !== 'Draft' && <Alert severity="info">{orderBlockReason}</Alert>}
+              {!orderBlockReason && delivery.data?.canMeetRequestedDate && (
+                <Alert severity="success" sx={{ py: 0.5 }}>
+                  Ngày dự kiến có thể nhận hàng: <strong>{fmtDate(delivery.data.expectedDeliveryDate ?? delivery.data.promisedDeliveryDate)}</strong>
+                </Alert>
+              )}
               <Button
                 variant="contained"
                 color="primary"

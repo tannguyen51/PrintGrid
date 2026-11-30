@@ -21,10 +21,16 @@ public class OrdersController(ISender sender,
         var quote = await quotes.GetByIdAsync(request.QuoteId, ct);
         if (quote is null) return NotFound();
         if (quote.CustomerId != User.GetCustomerId()) return Forbid();
-        if (quote.Status != PrintGrid.Modules.Customer.Domain.Enums.QuoteStatus.Ready || quote.ExpiresAt <= DateTime.UtcNow)
-            return Conflict(new { error = new { code = "conflict", message = "Báo giá chưa được duyệt hoặc đã hết hạn." } });
-        var result = await delivery.AssessAsync(quote, request.RequestedDeliveryDate, ct);
-        return result.IsSuccess ? Ok(result.Value) : BadRequest(new { error = result.Error });
+        var isReady = quote.Status == PrintGrid.Modules.Customer.Domain.Enums.QuoteStatus.Ready
+            && (quote.ExpiresAt is null || quote.ExpiresAt > DateTime.UtcNow);
+        var isDraft = quote.Status == PrintGrid.Modules.Customer.Domain.Enums.QuoteStatus.Draft;
+        if (!isReady && !isDraft)
+            return Conflict(new { error = new { code = "conflict", message = "Báo giá chưa sẵn sàng hoặc đã hết hạn." } });
+
+        var result = await delivery.PreviewAsync(quote, request.RequestedDeliveryDate, ct);
+        if (result.IsSuccess) return Ok(result.Value);
+        var status = result.Error.Code == "conflict" ? StatusCodes.Status409Conflict : StatusCodes.Status400BadRequest;
+        return StatusCode(status, new { error = new { code = result.Error.Code, message = result.Error.Message } });
     }
     [HttpGet]
     public async Task<IActionResult> GetOrders(CancellationToken cancellationToken)
@@ -140,6 +146,6 @@ public record PlaceOrderRequest(
     Guid? ReferenceLineId = null,
     DateOnly? RequestedDeliveryDate = null);
 
-public record DeliveryPreviewRequest(Guid QuoteId, DateOnly RequestedDeliveryDate);
+public record DeliveryPreviewRequest(Guid QuoteId, DateOnly? RequestedDeliveryDate = null);
 
 public record ReprintRequestBody(string Reason, string Description, IReadOnlyList<string> Photos);

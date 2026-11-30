@@ -38,7 +38,36 @@ public class GetOrdersQueryHandler(IOrderRepository orders)
             i.ModelBindingKind,
             i.PinnedModelId,
             i.BindingLevel,
-            i.ReferenceOrderLineId)).ToList(),
+            i.ReferenceOrderLineId,
+            ExtractColorCodes(i.CalculationJson, i.Configuration.ColorCode))).ToList(),
         RequestedDeliveryDate: order.RequestedDeliveryDate,
         DispatchMode: order.DispatchMode);
+
+    private static IReadOnlyList<string> ExtractColorCodes(string? calculationJson, string fallbackColor)
+    {
+        if (!string.IsNullOrWhiteSpace(calculationJson))
+        {
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(calculationJson);
+                foreach (var prop in doc.RootElement.EnumerateObject())
+                {
+                    if (string.Equals(prop.Name, "Colors", StringComparison.OrdinalIgnoreCase)
+                        && prop.Value.ValueKind == System.Text.Json.JsonValueKind.Array)
+                    {
+                        var codes = prop.Value.EnumerateArray()
+                            .Select(c => c.EnumerateObject()
+                                .FirstOrDefault(p => string.Equals(p.Name, "ColorCode", StringComparison.OrdinalIgnoreCase))
+                                .Value.GetString())
+                            .Where(c => !string.IsNullOrWhiteSpace(c))
+                            .Select(c => c!)
+                            .ToList();
+                        if (codes.Count > 0) return codes;
+                    }
+                }
+            }
+            catch { /* fallback */ }
+        }
+        return [fallbackColor];
+    }
 }

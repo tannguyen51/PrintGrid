@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '../../shared/api/apiClient'
 import type { ModelInput, ModelQuota, ThreeDModel } from './modelTypes'
+import type { ModelColorsResponse } from '../quotes/quoteTypes'
 
 const MODELS_KEY = ['models'] as const
 const QUOTA_KEY = ['models', 'quota'] as const
@@ -10,6 +11,23 @@ export function useModels(search: string) {
   return useQuery({
     queryKey: [...MODELS_KEY, search],
     queryFn: () => apiClient.get<ThreeDModel[]>(`/models${searchParam(search)}`).then((r) => r.data),
+  })
+}
+
+export function useModel(modelId: string | undefined) {
+  return useQuery({
+    queryKey: [...MODELS_KEY, 'detail', modelId],
+    enabled: Boolean(modelId),
+    queryFn: () => apiClient.get<ThreeDModel>(`/models/${modelId}`).then((r) => r.data),
+  })
+}
+
+export function useModelColors(modelId: string | undefined) {
+  return useQuery({
+    queryKey: [...MODELS_KEY, 'colors', modelId],
+    enabled: Boolean(modelId),
+    staleTime: 60_000,
+    queryFn: () => apiClient.get<ModelColorsResponse>(`/models/${modelId}/colors`).then((r) => r.data),
   })
 }
 

@@ -84,7 +84,8 @@ function ObjModel({ url, fit }: { url: string; fit: boolean }) {
 
 /** 3MF is a ZIP package; three's 3MFLoader unzips it (fflate) and parses the model XML. */
 function ThreeMfModel({ url, fit }: { url: string; fit: boolean }) {
-  const object = useLoader(ThreeMFLoader, url)
+  const source = useLoader(ThreeMFLoader, url)
+  const object = useMemo(() => source.clone(true), [source])
   useEffect(() => {
     console.info('[preview3d] 3MF loaded', { children: object.children.length })
   }, [object])
