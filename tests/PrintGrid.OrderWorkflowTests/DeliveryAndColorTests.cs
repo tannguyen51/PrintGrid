@@ -4,6 +4,7 @@ using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using NSubstitute;
 using PrintGrid.Api.Controllers;
@@ -146,7 +147,10 @@ public sealed class DeliveryAndColorTests
         capacity.FindEarliestFeasibleDeliveryAsync(Arg.Any<IReadOnlyList<TrialPlacementLine>>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
             .Returns(new TrialPlacementResult(DateOnly.FromDateTime(Now).AddDays(5), "internal"));
 
-        var controller = new OrdersController(Substitute.For<MediatR.ISender>(), quotes, new OrderDeliveryService(capacity, Clock(), Config()))
+        var db = new PrintGrid.Infrastructure.Shared.Persistence.PrintGridDbContext(
+            new Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<PrintGrid.Infrastructure.Shared.Persistence.PrintGridDbContext>()
+                .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var controller = new OrdersController(Substitute.For<MediatR.ISender>(), quotes, new OrderDeliveryService(capacity, Clock(), Config()), db)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
         };

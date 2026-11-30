@@ -1,17 +1,21 @@
 using Hangfire;
 using Hangfire.PostgreSql;
 using Serilog;
+using PrintGrid.Api.Payments;
 using PrintGrid.Api.BackgroundJobs;
 using PrintGrid.Api.Bootstrap;
+using PrintGrid.Api.Composition;
 using PrintGrid.Api.Extensions;
 using PrintGrid.Api.Hubs;
 using PrintGrid.Api.Middleware;
 using PrintGrid.Infrastructure.Shared;
 using PrintGrid.Infrastructure.Shared.Persistence;
+using PrintGrid.Modules.Scheduling.Application.Services;
 using Microsoft.EntityFrameworkCore;
-using PrintGrid.Api.Models;
+using PrintGrid.Infrastructure.Shared.FileStorage;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Services.Configure<SePayOptions>(builder.Configuration.GetSection(SePayOptions.SectionName));
 
 // Machine-local paths/profiles are optional and never loaded in production.
 if (builder.Environment.IsDevelopment())
@@ -43,6 +47,7 @@ builder.Services.AddCors(options => options.AddPolicy("PrintGridSpa", policy => 
 
 builder.Services.AddSharedInfrastructure(builder.Configuration);
 builder.Services.AddApplicationModules(builder.Configuration);
+builder.Services.AddScoped<ILabScoreParameterProvider, CommercialLabScoreParameterProvider>();
 
 // Handlers that depend on API-layer infrastructure (SignalR hub contexts) live here,
 // not in a module — register the composition-root assembly too or they silently never run.
@@ -57,6 +62,10 @@ builder.Services.AddScoped<EmailDeliveryJob>();
 // Registered explicitly like the other recurring jobs so the nightly calibration never
 // depends on Hangfire's create-if-missing activator.
 builder.Services.AddScoped<CalibrationNightlyJob>();
+
+// Database-backed COD deadlines survive restarts; process immediately and every minute.
+builder.Services.AddScoped<PrintGrid.Api.BackgroundServices.CodConfirmationDeadlineProcessor>();
+builder.Services.AddHostedService<PrintGrid.Api.BackgroundServices.CodConfirmationDeadlineMonitorService>();
 
 builder.Services.AddHealthChecks()
     .AddNpgSql(connectionString, name: "postgres")

@@ -14,7 +14,7 @@ public class Order : AggregateRoot<Guid>
     public Guid QuoteId { get; private set; }
     public string OrderNumber { get; private init; } = string.Empty;
     public OrderStatus Status { get; private set; }
-    public Money TotalPrice { get; private init; } = Money.Zero();
+    public Money TotalPrice { get; private set; } = Money.Zero();
     public DateOnly PromisedDeliveryDate { get; private set; }
     public DateOnly? RequestedDeliveryDate { get; private set; }
     public string DispatchMode { get; private set; } = "Manual";
@@ -58,10 +58,25 @@ public class Order : AggregateRoot<Guid>
     public decimal RefundedAmount { get; private set; }
 
     /// <summary>Deposit required before production starts (FR-CUST-012 / BR-PAY-007).</summary>
-    public decimal DepositAmount { get; private init; }
+    public decimal DepositAmount { get; private set; }
 
     /// <summary>Amount the customer has actually paid so far (deposit + settlement instalments).</summary>
     public decimal PaidAmount { get; private set; }
+
+    /// <summary>Payment method for the remaining balance: "COD" (Cash on Delivery) or "Online" (pre-paid in full).</summary>
+    public string PaymentMethod { get; private set; } = "COD";
+
+    /// <summary>Whether the customer has confirmed they will receive the order for COD payment.</summary>
+    public bool IsCodConfirmed { get; private set; }
+
+    /// <summary>When the COD confirmation request was sent to the customer.</summary>
+    public DateTime? CodConfirmationRequestedAtUtc { get; private set; }
+
+    /// <summary>Deadline for the customer to confirm COD receipt (24h after request).</summary>
+    public DateTime? CodConfirmationDeadlineUtc { get; private set; }
+
+    /// <summary>Number of times COD confirmation was requested (for tracking re-requests).</summary>
+    public int CodConfirmationRequestCount { get; private set; }
 
     public IReadOnlyCollection<OrderItem> Items => _items.AsReadOnly();
 
@@ -116,7 +131,9 @@ public class Order : AggregateRoot<Guid>
             CustomerId = quote.CustomerId,
             QuoteId = quote.Id,
             OrderNumber = orderNumber,
-            Status = OrderStatus.PaymentPending,
+            Status = quote.Status is QuoteStatus.Draft or QuoteStatus.PendingReview
+                ? OrderStatus.AwaitingApproval
+                : OrderStatus.PaymentPending,
             TotalPrice = quote.TotalPrice,
             PromisedDeliveryDate = promisedDeliveryDate ?? quote.PromisedDeliveryDate,
             RequestedDeliveryDate = requestedDeliveryDate,
@@ -136,11 +153,25 @@ public class Order : AggregateRoot<Guid>
         {
             var item = OrderItem.FromQuoteItemWithBinding(order.Id, quoteItem,
                 modelBindingKind, pinnedModelId, referenceLineId);
-            if (techConstraintsJson is not null) item.FreezeTechConstraints(techConstraintsJson);
+            if (item.TechConstraintsJson is null && techConstraintsJson is not null) item.FreezeTechConstraints(techConstraintsJson);
             order._items.Add(item);
         }
 
         return order;
+    }
+
+    public Result ApplyApprovedQuote(Quote quote, DateOnly? promisedDeliveryDate = null)
+    {
+        if (Status != OrderStatus.AwaitingApproval || quote.Id != QuoteId || quote.Status != QuoteStatus.Ready)
+            return Result.Failure(Error.Conflict("Order is not awaiting approval for this quote"));
+
+        var depositPercent = TotalPrice.Amount <= 0m ? 0m : DepositAmount / TotalPrice.Amount;
+        TotalPrice = quote.TotalPrice;
+        PromisedDeliveryDate = promisedDeliveryDate ?? quote.PromisedDeliveryDate;
+        DepositAmount = decimal.Round(
+            quote.TotalPrice.Amount * depositPercent, 2, MidpointRounding.AwayFromZero);
+        Status = OrderStatus.PaymentPending;
+        return Result.Success();
     }
 
     /// <summary>
@@ -160,6 +191,8 @@ public class Order : AggregateRoot<Guid>
     /// <param name="paymentReference">Gateway/manual reference stored on the order for reconciliation.</param>
     public Result ApplyPayment(decimal amount, string? paymentReference = null)
     {
+        if (Status == OrderStatus.AwaitingApproval)
+            return Result.Failure(Error.Conflict("Đơn đang chờ Ops duyệt, chưa thể ghi nhận thanh toán."));
         if (amount <= 0m)
             return Result.Failure(Error.Validation("Số tiền thanh toán phải lớn hơn 0."));
 
@@ -230,7 +263,7 @@ public class Order : AggregateRoot<Guid>
         {
             OrderStatus.Confirmed => next is OrderStatus.InProduction or OrderStatus.Cancelled,
             OrderStatus.InProduction => next is OrderStatus.QualityCheck or OrderStatus.Cancelled,
-            OrderStatus.QualityCheck => next is OrderStatus.Shipping or OrderStatus.InProduction,
+            OrderStatus.QualityCheck => next is OrderStatus.Shipping or OrderStatus.InProduction or OrderStatus.Cancelled,
             OrderStatus.Shipping => next is OrderStatus.Delivered,
             _ => false
         };
@@ -243,6 +276,105 @@ public class Order : AggregateRoot<Guid>
         {
             ReadyForPackingAtUtc ??= DateTime.UtcNow;
         }
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// Requests COD confirmation from the customer. Called when order enters QualityCheck status.
+    /// Sets a 24-hour deadline for the customer to confirm they will receive the order.
+    /// </summary>
+    public Result RequestCodConfirmation(DateTime? nowUtc = null)
+    {
+        if (!string.Equals(PaymentMethod, "COD", StringComparison.OrdinalIgnoreCase))
+            return Result.Failure(Error.Conflict("Đơn hàng không sử dụng thanh toán COD."));
+        if (Status != OrderStatus.QualityCheck)
+            return Result.Failure(Error.Conflict("COD confirmation can only be requested when order is in QualityCheck status."));
+
+        if (IsCodConfirmed || CodConfirmationDeadlineUtc.HasValue)
+            return Result.Success(); // Preserve the original response window on retries.
+
+        var now = nowUtc ?? DateTime.UtcNow;
+        CodConfirmationRequestedAtUtc = now;
+        CodConfirmationDeadlineUtc = now.AddHours(24);
+        CodConfirmationRequestCount++;
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// Customer confirms or rejects COD receipt. If rejected, the deposit is forfeited per BR-PAY-010.
+    /// </summary>
+    public Result ConfirmCodReceipt(bool accepted, Guid? confirmedBy = null, DateTime? nowUtc = null)
+    {
+        if (confirmedBy.HasValue && confirmedBy.Value != CustomerId)
+            return Result.Failure(Error.NotFound("Order", Id));
+        if (!string.Equals(PaymentMethod, "COD", StringComparison.OrdinalIgnoreCase))
+            return Result.Failure(Error.Conflict("This order does not use COD payment method."));
+
+        if (Status == OrderStatus.Cancelled && !accepted) return Result.Success();
+        if (Status != OrderStatus.QualityCheck)
+            return Result.Failure(Error.Conflict("Chỉ xác nhận hoặc từ chối COD khi đơn còn chờ giao tại Hub."));
+        if (IsCodConfirmed)
+            return accepted ? Result.Success() : Result.Failure(Error.Conflict("Đơn đã được xác nhận nhận hàng. Vui lòng liên hệ hỗ trợ để thay đổi."));
+        if (!CodConfirmationDeadlineUtc.HasValue)
+            return Result.Failure(Error.Conflict("Đơn chưa có yêu cầu xác nhận COD. Vui lòng chờ thông báo từ Hub."));
+        if ((nowUtc ?? DateTime.UtcNow) >= CodConfirmationDeadlineUtc.Value)
+            return Result.Failure(Error.Conflict("Đã quá hạn xác nhận COD 24 giờ. Không thể xác nhận hoặc từ chối sau thời hạn."));
+
+        if (accepted)
+        {
+            IsCodConfirmed = true;
+            return Result.Success();
+        }
+        else
+        {
+            // Cancellation is a successful customer decision, not a validation error.
+            // Keep the collected deposit and refund ledger unchanged (BR-PAY-010).
+            return TransitionTo(OrderStatus.Cancelled);
+        }
+    }
+
+    /// <summary>
+    /// Checks if COD confirmation is required (COD payment + not yet confirmed + deadline not expired).
+    /// </summary>
+    public bool IsCodConfirmationRequired(DateTime? nowUtc = null)
+    {
+        if (Status != OrderStatus.QualityCheck || !CodConfirmationDeadlineUtc.HasValue) return false;
+        if (!string.Equals(PaymentMethod, "COD", StringComparison.OrdinalIgnoreCase))
+            return false;
+        if (IsCodConfirmed)
+            return false;
+        if ((nowUtc ?? DateTime.UtcNow) >= CodConfirmationDeadlineUtc.Value)
+            return false; // Deadline expired, order should be auto-cancelled
+        return true;
+    }
+
+    /// <summary>
+    /// Checks if the COD confirmation deadline has passed without customer confirmation.
+    /// </summary>
+    public bool IsCodConfirmationExpired(DateTime? nowUtc = null)
+    {
+        if (Status != OrderStatus.QualityCheck) return false;
+        if (!string.Equals(PaymentMethod, "COD", StringComparison.OrdinalIgnoreCase))
+            return false;
+        if (IsCodConfirmed)
+            return false;
+        if (!CodConfirmationDeadlineUtc.HasValue)
+            return false;
+        return (nowUtc ?? DateTime.UtcNow) >= CodConfirmationDeadlineUtc.Value;
+    }
+
+    /// <summary>
+    /// Auto-cancels the order due to COD confirmation timeout. Forfeits deposit per BR-PAY-010.
+    /// </summary>
+    public Result CancelDueToCodTimeout(DateTime? nowUtc = null)
+    {
+        if (!IsCodConfirmationExpired(nowUtc))
+            return Result.Failure(Error.Conflict("COD confirmation has not expired yet."));
+
+        var transition = TransitionTo(OrderStatus.Cancelled);
+        if (transition.IsFailure)
+            return transition;
+
         return Result.Success();
     }
 

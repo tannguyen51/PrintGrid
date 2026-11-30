@@ -41,7 +41,11 @@ public class GetOrdersQueryHandler(IOrderRepository orders)
             i.ReferenceOrderLineId,
             ExtractColorCodes(i.CalculationJson, i.Configuration.ColorCode))).ToList(),
         RequestedDeliveryDate: order.RequestedDeliveryDate,
-        DispatchMode: order.DispatchMode);
+        DispatchMode: order.DispatchMode,
+        PaymentMethod: order.PaymentMethod,
+        IsCodConfirmed: order.IsCodConfirmed,
+        CodConfirmationRequestedAtUtc: order.CodConfirmationRequestedAtUtc,
+        CodConfirmationDeadlineUtc: order.CodConfirmationDeadlineUtc);
 
     private static IReadOnlyList<string> ExtractColorCodes(string? calculationJson, string fallbackColor)
     {

@@ -199,6 +199,11 @@ export function PrinterConfigurationFields({
       ))}
       <Grid size={{ xs: 12 }}>
         <FormControlLabel
+          label="Máy có buồng kín"
+          control={<Checkbox checked={value.enclosedChamber ?? false}
+            onChange={(_, checked) => onChange({ ...value, enclosedChamber: checked })} />}
+        />
+        <FormControlLabel
           label="Máy có bàn nhiệt"
           control={
             <Checkbox

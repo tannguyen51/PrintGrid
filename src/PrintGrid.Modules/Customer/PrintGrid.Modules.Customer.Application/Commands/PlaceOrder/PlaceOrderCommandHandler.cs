@@ -31,6 +31,15 @@ public class PlaceOrderCommandHandler(
             return Result.Failure<OrderDto>(Error.NotFound("Quote", command.QuoteId));
         if (quote.CustomerId != command.CustomerId)
             return Result.Failure<OrderDto>(Error.Forbidden("Quote belongs to another customer"));
+        if (command.TechConstraintsJson is not null || command.PinnedModelId.HasValue || command.ReferenceLineId.HasValue
+            || command.ModelBindingKind != "không")
+            return Result.Failure<OrderDto>(Error.Validation("Yêu cầu kỹ thuật và model máy phải được lưu trong báo giá. Hãy tạo báo giá mới để thay đổi cấu hình."));
+
+        var requiresOpsApproval = quote.Status == QuoteStatus.Draft;
+        if (quote.Status != QuoteStatus.Ready && !requiresOpsApproval)
+            return Result.Failure<OrderDto>(Error.Conflict("Báo giá chưa sẵn sàng để đặt hàng."));
+        if (await orders.GetByQuoteIdAsync(quote.Id, cancellationToken) is not null)
+            return Result.Failure<OrderDto>(Error.Conflict("Báo giá này đã được dùng để đặt hàng."));
 
         // Moderation gate: a model can be rejected after the quote was published, so the
         // approval is re-checked at conversion time, before the quote is consumed.
@@ -49,9 +58,17 @@ public class PlaceOrderCommandHandler(
         if (!assessment.Value.CanMeetRequestedDate)
             return Result.Failure<OrderDto>(Error.Conflict($"Ngày giao sớm nhất hiện tại là {assessment.Value.EarliestDeliveryDate:dd/MM/yyyy}. Vui lòng chọn lại ngày mong muốn."));
 
-        var conversion = quote.MarkConverted(clock.UtcNow);
-        if (conversion.IsFailure)
-            return Result.Failure<OrderDto>(conversion.Error);
+        if (requiresOpsApproval)
+        {
+            var submission = quote.SubmitForReview();
+            if (submission.IsFailure) return Result.Failure<OrderDto>(submission.Error);
+        }
+        else
+        {
+            var conversion = quote.MarkConverted(clock.UtcNow);
+            if (conversion.IsFailure)
+                return Result.Failure<OrderDto>(conversion.Error);
+        }
 
         var address = Address.Create(
             command.Street, command.Ward, command.District, command.City, command.PostalCode);

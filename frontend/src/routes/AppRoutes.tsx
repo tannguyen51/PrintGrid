@@ -12,6 +12,7 @@ const HomePage = lazy(() => import('../features/home/HomePage'))
 const ModelLibraryPage = lazy(() => import('../features/models/ModelLibraryPage'))
 const StartOrderPage = lazy(() => import('../features/orders/StartOrderPage'))
 const OrderConfigPage = lazy(() => import('../features/quotes/OrderConfigPage'))
+const CustomerQuotesPage = lazy(() => import('../features/quotes/CustomerQuotesPage'))
 const OrdersPage = lazy(() => import('../features/orders/OrdersPage'))
 const OrderStatisticsPage = lazy(() => import('../features/ops/OrderStatisticsPage'))
 const DateChangeDecisionPage = lazy(() => import('../features/orders/DateChangeDecisionPage'))
@@ -19,6 +20,7 @@ const LabQueuePage = lazy(() => import('../features/lab/LabQueuePage'))
 const LabRegisterPage = lazy(() => import('../features/lab/LabRegisterPage'))
 const LabMachinesPage = lazy(() => import('../features/lab/LabMachinesPage'))
 const LabTimelineScorePage = lazy(() => import('../features/lab/LabTimelineScorePage'))
+const LabFinancePage = lazy(() => import('../features/lab/LabFinancePage'))
 const InventoryPage = lazy(() => import('../features/lab/InventoryPage'))
 const ShipmentBatchPlannerPage = lazy(() => import('../features/lab/ShipmentBatchPlannerPage'))
 const HubQCPage = lazy(() => import('../features/hub/HubQCPage'))
@@ -49,6 +51,8 @@ const ModelPreviewPage = lazy(() => import('../features/models/ModelPreviewPage'
 const SlaReportPage = lazy(() => import('../features/ops/SlaReportPage'))
 const RefundsPage = lazy(() => import('../features/ops/RefundsPage'))
 const PaymentsPage = lazy(() => import('../features/ops/PaymentsPage'))
+const FinancePage = lazy(() => import('../features/ops/FinancePage'))
+const OpsDashboard = lazy(() => import('../features/ops/OpsDashboard'))
 const DesignRequestsPage = lazy(() => import('../features/ops/DesignRequestsPage'))
 const DesignRequestPage = lazy(() => import('../features/design/DesignRequestPage'))
 const PublicLayout = lazy(() => import('../features/public/PublicLayout').then((m) => ({ default: m.PublicLayout })))
@@ -59,6 +63,7 @@ const NetworkPage = lazy(() => import('../features/network/NetworkPage'))
 const GuidesPage = lazy(() => import('../features/guides/GuidesPage'))
 const AdminSamplesPage = lazy(() => import('../features/admin/AdminSamplesPage'))
 const AdminSystemParametersPage = lazy(() => import('../features/admin/AdminSystemParametersPage'))
+const AdminLabScoresPage = lazy(() => import('../features/admin/AdminLabScoresPage'))
 
 function RouteFallback() {
   return (
@@ -67,6 +72,8 @@ function RouteFallback() {
     </Box>
   )
 }
+
+const NotificationsPage = lazy(() => import('../features/notifications/NotificationsPage'))
 
 /**
  * Role-based areas. Each demo account (demo@ / lab@ / qc@ / ops@) lands in its own
@@ -150,10 +157,26 @@ export function AppRoutes() {
           }
         />
         <Route
+          path="/quotes"
+          element={
+            <ProtectedRoute allowedRoles={['Customer']}>
+              <CustomerQuotesPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
           path="/orders"
           element={
             <ProtectedRoute allowedRoles={['Customer']}>
               <OrdersPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/notifications"
+          element={
+            <ProtectedRoute allowedRoles={['Customer']}>
+              <NotificationsPage />
             </ProtectedRoute>
           }
         />
@@ -176,6 +199,7 @@ export function AppRoutes() {
             </ProtectedRoute>
           }
         />
+        <Route path="/lab/finance" element={<ProtectedRoute allowedRoles={['LabManager']}><LabFinancePage /></ProtectedRoute>} />
         <Route
           path="/lab/register"
           element={
@@ -336,6 +360,12 @@ export function AppRoutes() {
             </ProtectedRoute>
           }
         />
+        <Route path="/ops/finance" element={<ProtectedRoute allowedRoles={['OpsManager']}><FinancePage /></ProtectedRoute>} />
+        <Route path="/ops/dashboard" element={<ProtectedRoute allowedRoles={['OpsManager']}><OpsDashboard /></ProtectedRoute>} />
+        <Route
+          path="/ops/pricing"
+          element={<ProtectedRoute allowedRoles={['OpsManager']}><AdminCommercialConfigurationPage /></ProtectedRoute>}
+        />
         <Route
           path="/ops/design-requests"
           element={
@@ -396,6 +426,10 @@ export function AppRoutes() {
         <Route
           path="/admin/scoring-configurations"
           element={<ProtectedRoute allowedRoles={['Admin']}><AdminScoringConfigurationPage /></ProtectedRoute>}
+        />
+        <Route
+          path="/admin/lab-scores"
+          element={<ProtectedRoute allowedRoles={['Admin']}><AdminLabScoresPage /></ProtectedRoute>}
         />
         </Route>
         </Route>

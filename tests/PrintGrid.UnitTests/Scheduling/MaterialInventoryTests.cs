@@ -4,6 +4,28 @@ namespace PrintGrid.UnitTests.Scheduling;
 
 public class MaterialInventoryTests
 {
+    [Theory]
+    [InlineData("SIGNALRED", "RED")]
+    [InlineData("GREY", "GRAY")]
+    public void Alias_stock_updates_and_reservations_use_the_same_ledger_row(string alias, string canonical)
+    {
+        var lab = Lab.Onboard("Lab", "HCM", 1);
+        lab.SetMaterialStock("PLA", alias, 100);
+        lab.MaterialStocks.Single().ColorCode.Should().Be(canonical);
+        lab.AdjustMaterialStock("PLA", canonical, 20, "Restock");
+        var jobId = Guid.NewGuid();
+        lab.ReserveMaterial(jobId, "PLA", alias, 50);
+        lab.ReserveMaterial(jobId, "PLA", canonical, 50);
+
+        lab.MaterialStocks.Should().ContainSingle();
+        lab.MaterialReservations.Should().ContainSingle();
+        lab.MaterialStocks.Single().ReservedGrams.Should().Be(51.5m);
+        lab.HasStock("PLA", alias, 70).Should().BeFalse();
+        lab.SettleMaterial(jobId, 48);
+        lab.MaterialStocks.Single().AvailableGrams.Should().Be(72);
+        lab.MaterialStocks.Single().ReservedGrams.Should().Be(0);
+    }
+
     [Fact]
     public void Initial_stock_count_is_stored_as_opening_balance_without_adjustment()
     {
@@ -80,5 +102,33 @@ public class MaterialInventoryTests
         settle.Should().NotThrow();
         lab.MaterialReservations.Should().BeEmpty();
         lab.StockTransactions.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Material_stock_without_reservations_can_be_removed()
+    {
+        var lab = Lab.Onboard("Lab", "HCM", 1);
+        lab.SetMaterialStock("PLA", "BLACK", 100m, 25m);
+        var stockId = lab.MaterialStocks.Single().Id;
+
+        var removed = lab.RemoveMaterialStock(stockId);
+
+        removed.Should().BeTrue();
+        lab.MaterialStocks.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Material_stock_reserved_for_a_job_cannot_be_removed()
+    {
+        var lab = Lab.Onboard("Lab", "HCM", 1);
+        lab.SetMaterialStock("PLA", "BLACK", 100m, 25m);
+        var stockId = lab.MaterialStocks.Single().Id;
+        lab.ReserveMaterial(Guid.NewGuid(), "PLA", "BLACK", 40m);
+
+        Action remove = () => lab.RemoveMaterialStock(stockId);
+
+        remove.Should().Throw<InvalidOperationException>()
+            .WithMessage("*đang được giữ cho đơn in*");
+        lab.MaterialStocks.Should().ContainSingle();
     }
 }

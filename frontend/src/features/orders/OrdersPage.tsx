@@ -20,8 +20,10 @@ import { PageBackButton } from '../../shared/components/PageBackButton'
 import { ReprintRequestPanel } from './ReprintRequestPanel'
 import { OrderPaymentPanel } from './OrderPaymentPanel'
 import { OrderProductionProgress } from './OrderProductionProgress'
+import { CodConfirmationPanel } from './CodConfirmationPanel'
 
 const statusColor: Record<OrderStatus, 'warning' | 'info' | 'success' | 'error'> = {
+  AwaitingApproval: 'warning',
   PaymentPending: 'warning',
   Confirmed: 'info',
   InProduction: 'info',
@@ -32,6 +34,7 @@ const statusColor: Record<OrderStatus, 'warning' | 'info' | 'success' | 'error'>
 }
 
 const statusLabel: Record<OrderStatus, string> = {
+  AwaitingApproval: 'Đang chờ duyệt',
   PaymentPending: 'Chờ thanh toán',
   Confirmed: 'Đã xác nhận',
   InProduction: 'Đang sản xuất',
@@ -48,9 +51,10 @@ const fmtDateTime = (d: string) => new Date(d).toLocaleString('vi-VN', { day: '2
 export default function OrdersPage() {
   const navigate = useNavigate()
   const { data, isLoading, isError } = useOrders()
-  const [selected, setSelected] = useState<Order | null>(null)
+  const [selectedSnapshot, setSelected] = useState<Order | null>(null)
 
   const rows = useMemo(() => data ?? [], [data])
+  const selected = rows.find(order => order.id === selectedSnapshot?.id) ?? selectedSnapshot
 
   const columns: GridColDef<Order>[] = [
     { field: 'orderNumber', headerName: 'Mã đơn', width: 200 },
@@ -209,11 +213,18 @@ export default function OrdersPage() {
               <Stack spacing={1} sx={{ mb: 3 }}>
                 <Typography>Ngày mong muốn: {selected.requestedDeliveryDate ? fmtDate(selected.requestedDeliveryDate) : 'Chưa khai báo (đơn cũ)'}</Typography>
                 <Typography>Ngày cam kết: {selected.promisedDeliveryDate ? fmtDate(selected.promisedDeliveryDate) : '—'}</Typography>
-                <Chip label={selected.dispatchMode === 'Automatic' ? 'Xét tự động sau khi đủ cọc' : 'Ops điều phối'} sx={{ alignSelf: 'flex-start' }} />
+                {selected.dispatchMode === 'Automatic' && <Chip label="Xét tự động sau khi đủ cọc" sx={{ alignSelf: 'flex-start' }} />}
               </Stack>
+              {selected.status === 'Cancelled' && <Alert severity="info" sx={{ mb: 3 }}>Đơn hàng đã hủy. Đơn sẽ không được tiếp tục giao.</Alert>}
               {selected.status === 'PaymentPending' && (
                 <>
                   <OrderPaymentPanel orderId={selected.id} />
+                  <Divider sx={{ my: 3, borderColor: 'divider' }} />
+                </>
+              )}
+              {selected.status === 'QualityCheck' && (
+                <>
+                  <CodConfirmationPanel order={selected} />
                   <Divider sx={{ my: 3, borderColor: 'divider' }} />
                 </>
               )}

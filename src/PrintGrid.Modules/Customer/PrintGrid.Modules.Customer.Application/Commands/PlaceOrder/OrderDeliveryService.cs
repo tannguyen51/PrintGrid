@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using PrintGrid.Modules.Customer.Domain.Entities;
 using PrintGrid.SharedKernel.Interfaces;
 using PrintGrid.SharedKernel.Results;
+using PrintGrid.SharedKernel.ValueObjects;
 
 namespace PrintGrid.Modules.Customer.Application.Commands.PlaceOrder;
 
@@ -146,6 +147,7 @@ public sealed class OrderDeliveryService(IProductionCapacityProbe capacity, IDat
                 {
                     (item.Configuration.ColorCode, item.EstimatedMaterialGrams * item.Quantity)
                 };
+                PrintGrid.SharedKernel.ValueObjects.ProductionRequirements? requirements = null;
 
                 if (item.CalculationJson is not null)
                 {
@@ -172,6 +174,9 @@ public sealed class OrderDeliveryService(IProductionCapacityProbe capacity, IDat
                                 .ToList();
                         }
                     }
+
+                    if (TryGetPropertyCaseInsensitive(root, "Requirements", out var frozen) && frozen.ValueKind == JsonValueKind.Object)
+                        requirements = JsonSerializer.Deserialize<PrintGrid.SharedKernel.ValueObjects.ProductionRequirements>(frozen);
                 }
 
                 totalPrintMinutes += itemPrintMinutes;
@@ -188,7 +193,9 @@ public sealed class OrderDeliveryService(IProductionCapacityProbe capacity, IDat
                         item.Configuration.ToleranceMm,
                         first ? itemPrintMinutes : 0,
                         color.Grams,
-                        item.QuotedMachineId));
+                        requirements is null ? item.QuotedMachineId : null,
+                        requirements,
+                        requirements is not null));
                     first = false;
                 }
             }

@@ -183,7 +183,8 @@ namespace PrintGrid.Infrastructure.Shared.Persistence.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<DateTime?>("ActivatedAtUtc")
-                        .HasColumnType("timestamp with time zone");
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("activated_at_utc");
 
                     b.Property<string>("ChangeSummary")
                         .IsRequired()
@@ -204,6 +205,10 @@ namespace PrintGrid.Infrastructure.Shared.Persistence.Migrations
                     b.Property<string>("ParametersJson")
                         .IsRequired()
                         .HasColumnType("jsonb");
+
+                    b.Property<DateTime?>("ScheduledActivationAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("scheduled_activation_at_utc");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -476,6 +481,131 @@ namespace PrintGrid.Infrastructure.Shared.Persistence.Migrations
                     b.HasIndex("CatalogType", "IsCurrent", "IsDeprecated");
 
                     b.ToTable("shared_catalog_items", "admin");
+                });
+
+            modelBuilder.Entity("PrintGrid.Modules.Analytics.Domain.Entities.FinancialTransaction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateTime>("ConfirmedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ConfirmedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Reference")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<Guid?>("RefundRequestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderId", "ConfirmedAtUtc");
+
+                    b.HasIndex("Type", "IdempotencyKey")
+                        .IsUnique();
+
+                    b.ToTable("financial_transactions", "analytics");
+                });
+
+            modelBuilder.Entity("PrintGrid.Modules.Analytics.Domain.Entities.LabPayable", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("ApprovedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ApprovedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<decimal>("DeductionAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateTime>("EligibleAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("GrossAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<Guid>("JobId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("LabId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("PaidAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("PaidBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PaymentReference")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("JobId")
+                        .IsUnique();
+
+                    b.HasIndex("OrderId");
+
+                    b.HasIndex("LabId", "Status");
+
+                    b.ToTable("lab_payables", "analytics");
                 });
 
             modelBuilder.Entity("PrintGrid.Modules.Customer.Domain.Entities.Customer", b =>
@@ -786,6 +916,17 @@ namespace PrintGrid.Infrastructure.Shared.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("CodConfirmationDeadlineUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("CodConfirmationRequestCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
+                    b.Property<DateTime?>("CodConfirmationRequestedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTime?>("ConfirmedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -818,6 +959,11 @@ namespace PrintGrid.Infrastructure.Shared.Persistence.Migrations
                         .HasColumnType("character varying(16)")
                         .HasDefaultValue("Manual");
 
+                    b.Property<bool>("IsCodConfirmed")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<bool>("IsDelayed")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -833,6 +979,13 @@ namespace PrintGrid.Infrastructure.Shared.Persistence.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)")
                         .HasDefaultValue(0m);
+
+                    b.Property<string>("PaymentMethod")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasDefaultValue("COD");
 
                     b.Property<string>("PaymentTransactionId")
                         .HasMaxLength(128)
@@ -1732,6 +1885,9 @@ namespace PrintGrid.Infrastructure.Shared.Persistence.Migrations
                     b.Property<int>("ReprintIndex")
                         .HasColumnType("integer");
 
+                    b.Property<Guid?>("ReprintOfJobId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid?>("ShipmentBatchId")
                         .HasColumnType("uuid");
 
@@ -1756,6 +1912,10 @@ namespace PrintGrid.Infrastructure.Shared.Persistence.Migrations
                     b.HasIndex("OriginalJobId");
 
                     b.HasIndex("ParentJobId");
+
+                    b.HasIndex("ReprintOfJobId")
+                        .IsUnique()
+                        .HasFilter("\"ReprintOfJobId\" IS NOT NULL");
 
                     b.HasIndex("ShipmentBatchId");
 
@@ -2062,6 +2222,8 @@ namespace PrintGrid.Infrastructure.Shared.Persistence.Migrations
 
                     b.HasIndex("LabId");
 
+                    b.HasIndex("MaterialStockId");
+
                     b.HasIndex("JobId", "MaterialStockId")
                         .IsUnique();
 
@@ -2169,14 +2331,18 @@ namespace PrintGrid.Infrastructure.Shared.Persistence.Migrations
                         .HasPrecision(8, 6)
                         .HasColumnType("numeric(8,6)");
 
-                    b.Property<bool>("IsActive")
-                        .HasColumnType("boolean");
-
-                    b.Property<decimal>("LabReliability")
+                    b.Property<decimal>("FirstPassYield")
                         .HasPrecision(8, 6)
                         .HasColumnType("numeric(8,6)");
 
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
                     b.Property<decimal>("LoadBalance")
+                        .HasPrecision(8, 6)
+                        .HasColumnType("numeric(8,6)");
+
+                    b.Property<decimal>("OnTimeRate")
                         .HasPrecision(8, 6)
                         .HasColumnType("numeric(8,6)");
 
@@ -2318,6 +2484,8 @@ namespace PrintGrid.Infrastructure.Shared.Persistence.Migrations
                         .HasColumnType("character varying(32)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("MaterialStockId");
 
                     b.HasIndex("TransactionCode")
                         .IsUnique();
@@ -2806,6 +2974,9 @@ namespace PrintGrid.Infrastructure.Shared.Persistence.Migrations
                                 .HasMaxLength(200)
                                 .HasColumnType("character varying(200)");
 
+                            b1.Property<bool>("EnclosedChamber")
+                                .HasColumnType("boolean");
+
                             b1.Property<int>("ExtruderCount")
                                 .HasColumnType("integer");
 
@@ -2865,6 +3036,12 @@ namespace PrintGrid.Infrastructure.Shared.Persistence.Migrations
                         .HasForeignKey("LabId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("PrintGrid.Modules.Scheduling.Domain.Entities.MaterialStock", null)
+                        .WithMany()
+                        .HasForeignKey("MaterialStockId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("PrintGrid.Modules.Scheduling.Domain.Entities.MaterialStock", b =>
@@ -2881,6 +3058,12 @@ namespace PrintGrid.Infrastructure.Shared.Persistence.Migrations
                     b.HasOne("PrintGrid.Modules.Scheduling.Domain.Entities.Lab", null)
                         .WithMany("StockTransactions")
                         .HasForeignKey("LabId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("PrintGrid.Modules.Scheduling.Domain.Entities.MaterialStock", null)
+                        .WithMany()
+                        .HasForeignKey("MaterialStockId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

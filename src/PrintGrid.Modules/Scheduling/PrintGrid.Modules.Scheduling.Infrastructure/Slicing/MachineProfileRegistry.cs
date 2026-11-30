@@ -35,7 +35,7 @@ public sealed class MachineProfileRegistry(PrintGridDbContext db, IConfiguration
                         && m.Status != MachineStatus.Maintenance)
             .Select(m => m.Id).ToListAsync(cancellationToken);
 
-    public async Task<RegisteredCuraSettings?> ResolveAsync(Guid machineId, string material, CancellationToken cancellationToken)
+    public async Task<RegisteredCuraSettings?> ResolveAsync(Guid machineId, string material, CancellationToken cancellationToken, Guid? profileId = null)
     {
         var machine = await db.Set<Machine>().AsNoTracking().SingleOrDefaultAsync(m => m.Id == machineId, cancellationToken);
         if (machine?.ProfileStatus != "Approved"
@@ -47,7 +47,9 @@ public sealed class MachineProfileRegistry(PrintGridDbContext db, IConfiguration
                         && p.IsActive
                         && p.ApprovalStatus == CuraProfile.StatusApproved)
             .ToListAsync(cancellationToken);
-        var profile = profiles.FirstOrDefault(p => p.EngineVersion == EngineVersion && p.MaterialCode.Equals(material, StringComparison.InvariantCultureIgnoreCase) && p.Matches(machine));
-        return profile is null ? null : new RegisteredCuraSettings(profile.SettingsJson, config.MaximumColorSlots, config.PricePerHour, config.FailureRate);
+        var profile = profiles.FirstOrDefault(p => (!profileId.HasValue || p.Id == profileId) && p.EngineVersion == EngineVersion
+            && p.MaterialCode.Equals(material, StringComparison.InvariantCultureIgnoreCase) && p.Matches(machine));
+        return profile is null ? null : new RegisteredCuraSettings(profile.SettingsJson, config.MaximumColorSlots,
+            config.PricePerHour, config.FailureRate, profile.Id, profile.Version, profile.WidthMm, profile.DepthMm);
     }
 }

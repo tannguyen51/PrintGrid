@@ -1,3 +1,6 @@
+import type { ColorGroupAssignment } from '../../shared/threeMf/colorGroups'
+export { PRINT_COLORS as COLORS } from '../../shared/threeMf/colorGroups'
+
 export interface QuoteItem {
   id: string
   modelId: string
@@ -15,13 +18,31 @@ export interface QuoteItem {
 }
 
 export interface QuoteCalculation {
+  colorAssignments?: ColorGroupAssignment[] | null
   widthMm: number; depthMm: number; heightMm: number
   colors: { colorCode: string; grams: number; pricePerKg?: number; amount?: number }[]
   printMinutes: number; pricePerHour?: number; materialAmount: number; machineAmount: number
   failureRate?: number; failureAllowance: number; polishingPerUnit?: number; serviceAmount: number; totalAmount: number
+  setupAmount?: number; hubAmount?: number; pinSurchargeAmount?: number; pinSurchargeCoefficient?: number
+  calibrationFactor?: number; slicerPrintMinutes?: number; plateCount?: number
+  sourcePlateCount?: number; toolChangeCount?: number | null
+  requirements?: TechRequirements & { pinnedModelId?: string | null; pinnedModelName?: string | null } | null
 }
 
-export type QuoteStatus = 'Pending' | 'Draft' | 'Ready' | 'Expired' | 'Converted' | 'Failed'
+export interface TechRequirements {
+  maxColors?: number
+  enclosedChamber?: boolean
+  nozzleDiameterMm?: number
+  maxToleranceMm?: number
+  minLayerHeightMm?: number
+}
+
+export type QuoteStatus = 'Pending' | 'Draft' | 'PendingReview' | 'Ready' | 'Expired' | 'Converted' | 'Failed'
+
+export const QUOTE_STATUS_LABELS: Record<QuoteStatus, string> = {
+  Pending: 'Đang tính giá', Draft: 'Bản nháp', PendingReview: 'Chờ Ops duyệt', Ready: 'Đã duyệt',
+  Expired: 'Hết hiệu lực', Converted: 'Đã đặt hàng', Failed: 'Không thể báo giá',
+}
 
 export interface Quote {
   id: string
@@ -49,6 +70,10 @@ export interface Quote {
   enginePromisedDeliveryDate?: string | null
   adjustmentReason?: string | null
   items: QuoteItem[]
+  unpinnedPriceVnd?: number | null
+  unpinnedDeliveryDay?: string | null
+  pinSurchargeCoefficient?: number | null
+  isPinnedModelQuote?: boolean
 }
 
 export interface QuoteConfigInput {
@@ -61,13 +86,14 @@ export interface QuoteConfigInput {
   toleranceMm: number
   sizeCode?: string
   colorCodes?: string[]
+  colorAssignments?: ColorGroupAssignment[]
   polishing?: boolean
   // Section 3: Tech constraints (hard filters, no surcharge) — BR-03
   maxColors?: number
   enclosedChamber?: boolean
   nozzleDiameterMm?: number
-  maxToleranceMm?: string
-  minLayerHeightMm?: string
+  maxToleranceMm?: number
+  minLayerHeightMm?: number
   // Section 4/5: Machine binding type — BR-04, BR-05, BR-09
   bindingType?: number   // 0=None, 1=ByModel, 2=LikeOldOrder
   pinnedModelId?: string
@@ -79,7 +105,12 @@ export interface ModelSummary {
   id: string
   name: string
   approvedMachineCount: number
-  labCount: number
+}
+
+export interface MachineModelOptions {
+  models: ModelSummary[]
+  matchingMachineCount: number
+  pinSurchargeCoefficient: number
 }
 
 // Selector labels only — actual rates live server-side in the versioned pricing
@@ -91,59 +122,6 @@ export const MATERIALS = [
   { code: 'TPU', label: 'TPU', desc: 'Dẻo, cao su' },
   { code: 'RESIN', label: 'Resin', desc: 'Chi tiết mịn, chất lượng cao' },
 ]
-
-export interface ModelColorRegion {
-  index: number
-  key: string
-  rawName?: string | null
-  hexColor?: string | null
-  triangleCount: number
-  suggestedColorCode: string
-}
-
-export interface ModelColorsResponse {
-  modelId: string
-  fileFormat: string
-  supportsMultiColor: boolean
-  colorCount: number
-  regions: ModelColorRegion[]
-  parseWarning?: string | null
-}
-
-export interface DeliveryPreviewResponse {
-  earliestDeliveryDate: string
-  requestedDeliveryDate: string
-  promisedDeliveryDate: string
-  canMeetRequestedDate: boolean
-  lastMileDays: number
-  estimatedHubReadyDate?: string | null
-  expectedDeliveryDate?: string | null
-  productionCompleteDate?: string | null
-  estimatedPrintMinutes?: number | null
-  labTransitDays?: number | null
-  hubProcessingDays?: number | null
-  feasibilityMessage?: string | null
-}
-
-export const COLORS: { code: string; label: string; hex: string; lightBorder?: boolean }[] = [
-  { code: 'BLACK', label: 'Đen', hex: '#1F2430' },
-  { code: 'WHITE', label: 'Trắng', hex: '#FFFFFF', lightBorder: true },
-  { code: 'SIGNALRED', label: 'Đỏ', hex: '#DC2626' },
-  { code: 'BLUE', label: 'Xanh dương', hex: '#2563EB' },
-  { code: 'GREEN', label: 'Xanh lá', hex: '#16A34A' },
-  { code: 'YELLOW', label: 'Vàng', hex: '#EAB308', lightBorder: true },
-  { code: 'ORANGE', label: 'Cam', hex: '#EA580C' },
-  { code: 'GREY', label: 'Xám', hex: '#6B7280' },
-  { code: 'TRANSPARENT', label: 'Trong suốt', hex: '#E5E7EB', lightBorder: true },
-]
-
-export function getColorOption(code: string) {
-  return COLORS.find(c => c.code === code)
-}
-
-export function getColorLabel(code: string): string {
-  return getColorOption(code)?.label ?? code
-}
 
 export const QUALITY_GRADES = [
   { layerMm: 0.3, label: 'Draft', note: 'In nhanh, kinh tế' },
