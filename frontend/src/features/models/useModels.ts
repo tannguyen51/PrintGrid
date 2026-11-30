@@ -20,6 +20,14 @@ export function useModels(search: string) {
   })
 }
 
+export function useModel(modelId: string | undefined) {
+  return useQuery({
+    queryKey: [...MODELS_KEY, 'detail', modelId],
+    enabled: Boolean(modelId),
+    queryFn: () => apiClient.get<ThreeDModel>(`/models/${modelId}`).then((r) => r.data),
+  })
+}
+
 export function useModelQuota() {
   return useQuery({ queryKey: QUOTA_KEY, queryFn: () => apiClient.get<ModelQuota>('/models/quota').then((r) => r.data) })
 }

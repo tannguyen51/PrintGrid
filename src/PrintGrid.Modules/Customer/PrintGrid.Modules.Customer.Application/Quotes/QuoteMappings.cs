@@ -49,7 +49,9 @@ public static class QuoteMappings
             i.MachineTimeCostAmount,
             i.EstimatedPrintMinutes,
             i.EstimatedMaterialGrams,
-            i.CalculationJson is null ? null : System.Text.Json.JsonSerializer.Deserialize<QuotePriceBreakdown>(i.CalculationJson))).ToList(),
+            i.CalculationJson is null ? null : System.Text.Json.JsonSerializer.Deserialize<QuotePriceBreakdown>(
+                i.CalculationJson,
+                new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true }))).ToList(),
         // Section 4 pinned model comparison pricing (BR-06)
         quote.UnpinnedPriceVnd,
         quote.UnpinnedDeliveryDay,

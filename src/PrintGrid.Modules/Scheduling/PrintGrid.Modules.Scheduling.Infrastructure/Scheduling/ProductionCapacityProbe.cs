@@ -141,7 +141,10 @@ public class ProductionCapacityProbe(PrintGridDbContext context) : IProductionCa
                 best = new TrialPlacementResult(
                     promised,
                     internalBasis,
-                    customerBasis);
+                    customerBasis,
+                    EstimatedPrintCompleteUtc: cursor,
+                    TransitDaysToHub: lab.TransitDaysToHub,
+                    HubProcessingDays: _hubProcessingDays);
             }
         }
 
