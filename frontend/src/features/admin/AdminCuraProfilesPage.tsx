@@ -36,6 +36,7 @@ import {
   useSetCuraProfileActive,
 } from '../lab/curaProfileApi'
 import { useLabOptions, useMachinesPaged } from '../ops/useLabs'
+import { parseResolvedProfileJson } from '../lab/resolvedProfileJson'
 import {
   MACHINE_STATUS_LABELS,
   PRINT_TECHNOLOGY_LABELS,
@@ -155,8 +156,16 @@ export default function AdminCuraProfilesPage() {
     }
     try {
       const json = await file.text()
-      JSON.parse(json)
-      setForm((f) => ({ ...f, settingsJson: json }))
+      const values = parseResolvedProfileJson(json)
+      setForm((f) => ({
+        ...f,
+        name: f.name || file.name.replace(/\.resolved\.json$|\.json$/i, ''),
+        manufacturer: values.manufacturer || f.manufacturer,
+        machineModel: values.machineModel || f.machineModel,
+        materialCode: (values.materialCode || f.materialCode).toUpperCase(),
+        extruderCount: values.extruderCount,
+        settingsJson: json,
+      }))
       setError('')
     } catch {
       setError('File JSON không hợp lệ.')
@@ -506,15 +515,34 @@ export default function AdminCuraProfilesPage() {
                       ) : previewDetail.isError ? (
                         <Alert severity="error">Không tải được nội dung resolved JSON.</Alert>
                       ) : (
-                        <TextField
-                          fullWidth
-                          multiline
-                          minRows={5}
-                          maxRows={12}
-                          label="Resolved JSON"
-                          value={previewDetail.data?.settingsJson ?? ''}
-                          slotProps={{ input: { readOnly: true } }}
-                        />
+                        <Paper
+                          component="pre"
+                          variant="outlined"
+                          aria-label="Nội dung resolved JSON"
+                          sx={{
+                            m: 0,
+                            p: 2,
+                            maxHeight: 420,
+                            overflow: 'auto',
+                            borderRadius: 2,
+                            bgcolor: '#111827',
+                            color: '#E5E7EB',
+                            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+                            fontSize: '0.78rem',
+                            lineHeight: 1.6,
+                            whiteSpace: 'pre-wrap',
+                            overflowWrap: 'anywhere',
+                          }}
+                        >
+                          {(() => {
+                            const raw = previewDetail.data?.settingsJson ?? '{}'
+                            try {
+                              return JSON.stringify(JSON.parse(raw), null, 2)
+                            } catch {
+                              return raw
+                            }
+                          })()}
+                        </Paper>
                       )
                     )}
 

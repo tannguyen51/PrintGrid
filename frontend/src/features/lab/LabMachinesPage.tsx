@@ -57,6 +57,7 @@ import {
   useSubmitCuraProfileProposal,
 } from './curaProfileApi'
 import { buildSampleResolvedCuraProfileJson } from './curaProfileTemplate'
+import { applyResolvedProfileToPrinter, parseResolvedProfileJson } from './resolvedProfileJson'
 import {
   useAddMachine,
   useDeleteMachine,
@@ -326,6 +327,30 @@ export default function LabMachinesPage() {
     } catch {
       onErr('File không phải JSON hợp lệ.')
     }
+  }
+
+  function applyInlineJson(fileName: string, jsonText: string) {
+    const values = parseResolvedProfileJson(jsonText)
+    const material = (values.materialCode || inlineProposal.materialCode || 'PLA').toUpperCase()
+    setMachineForm((f) => ({
+      ...f,
+      name: f.name || values.machineName || '',
+      model: values.machineModel || f.model,
+      buildWidthMm: values.buildWidthMm,
+      buildDepthMm: values.buildDepthMm,
+      buildHeightMm: values.buildHeightMm,
+      minLayerHeightMm: values.minLayerHeightMm,
+      materials: material,
+      printerConfiguration: applyResolvedProfileToPrinter(f.printerConfiguration, values),
+    }))
+    setInlineProposal((p) => ({
+      ...p,
+      name: p.name || fileName.replace(/\.resolved\.json$|\.json$/i, ''),
+      materialCode: material,
+      sourceFileName: fileName,
+      settingsJson: jsonText,
+    }))
+    setFormError(null)
   }
 
   function fillInlineSampleJson() {
@@ -1458,13 +1483,11 @@ export default function LabMachinesPage() {
                               void readJsonFile(
                                 e.target.files?.[0],
                                 (fileName, jsonText) => {
-                                  setInlineProposal((p) => ({
-                                    ...p,
-                                    name: p.name || fileName.replace(/\.resolved\.json$|\.json$/i, ''),
-                                    sourceFileName: fileName,
-                                    settingsJson: jsonText,
-                                  }))
-                                  setFormError(null)
+                                  try {
+                                    applyInlineJson(fileName, jsonText)
+                                  } catch (err) {
+                                    setFormError(err instanceof Error ? err.message : 'Không đọc được thông số profile.')
+                                  }
                                 },
                                 (msg) => setFormError(msg),
                               )

@@ -284,7 +284,8 @@ public sealed class CuraProfilesController(
                 await using var transaction = await db.Database.BeginTransactionAsync(ct);
                 await db.SaveChangesAsync(ct);
                 var machines = await db.Set<Machine>()
-                    .Where(m => m.ProfileStatus != "Approved" && m.ProfileStatus != "Rejected")
+                    .Where(m => (m.ProfileStatus != "Approved" && m.ProfileStatus != "Rejected")
+                                || m.Id == profile.TargetMachineId)
                     .ToListAsync(ct);
                 foreach (var machine in machines) await matcher.MatchAsync(machine, ct);
                 await db.SaveChangesAsync(ct);
@@ -359,6 +360,9 @@ public sealed class CuraProfilesController(
         {
             if (request.Approve)
             {
+                // Always refresh matches at review time. This prevents a newly-approved profile
+                // from being hidden behind stale CuraProfileIds in an already-open admin screen.
+                await matcher.MatchAsync(machine, ct);
                 var profiles = await db.Set<CuraProfile>()
                     .Where(p => machine.CuraProfileIds.Contains(p.Id)
                                 && p.IsActive
