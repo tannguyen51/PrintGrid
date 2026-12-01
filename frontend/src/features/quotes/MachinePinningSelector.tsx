@@ -28,7 +28,6 @@ export default function MachinePinningSelector(props: Props) {
   const valid = constraintsValid && hasCapacity && (!(pinning || props.pinnedModelId)
     || !!props.pinnedModelId && selectedValid && !options.isFetching && !options.isError)
   useEffect(() => { props.onValidityChange(valid) }, [valid, props.onValidityChange])
-  const coefficient = options.data?.pinSurchargeCoefficient
   return <Stack spacing={1.5}>
     {options.isFetching && <Typography role="status" variant="body2">Đang kiểm tra máy phù hợp với cấu hình…</Typography>}
     {options.isError && <Alert severity="error" action={<Button onClick={() => void options.refetch()}>Thử lại</Button>}>
@@ -54,8 +53,8 @@ export default function MachinePinningSelector(props: Props) {
         label="Bắt buộc model / dòng máy" />
       {pinning || props.pinnedModelId ? <Stack spacing={1.5}>
         <Typography variant="body2" color="text.secondary">
-          {coefficient != null ? `Giá theo profile của model, nhân hệ số ${coefficient.toLocaleString('vi-VN')} (phụ phí ${((coefficient - 1) * 100).toLocaleString('vi-VN')}%). ` : ''}
-          Hệ thống tự chọn máy và nơi sản xuất. Bạn sẽ được xem thêm phương án không chỉ định để so sánh.
+          Giá được tính theo profile của model, không có phụ phí chỉ định. Hệ thống tự chọn máy và nơi sản xuất.
+          Bạn sẽ được xem thêm phương án không chỉ định để so sánh.
         </Typography>
         <TextField select fullWidth label="Model máy bắt buộc" value={props.pinnedModelId ?? ''}
           slotProps={{ select: { renderValue: value => models.find(m => m.id === value)?.name ?? 'Model không còn phù hợp' } }}

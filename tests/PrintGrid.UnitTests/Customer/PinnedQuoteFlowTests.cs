@@ -40,8 +40,8 @@ public sealed class PinnedQuoteFlowTests
             Slicer.GetConfiguredMachineIdsAsync(Arg.Any<CancellationToken>()).Returns([ReferenceMachine, PinnedMachine]);
             Machines.FilterCandidatesAsync(Arg.Any<IReadOnlyList<Guid>>(), Arg.Any<MachineSelectionCriteria>(), Arg.Any<CancellationToken>())
                 .Returns([ReferenceMachine, PinnedMachine]);
-            Machines.GetOptionsAsync(Arg.Any<MachineSelectionCriteria>(), 3, 2, 1.15m, Arg.Any<CancellationToken>())
-                .Returns(new MachineModelOptions([new(ModelId, "Maker · X", 3)], 4, 1.15m));
+            Machines.GetOptionsAsync(Arg.Any<MachineSelectionCriteria>(), 3, 2, 1m, Arg.Any<CancellationToken>())
+                .Returns(new MachineModelOptions([new(ModelId, "Maker · X", 3)], 4, 1m));
             Machines.FilterByPinModelAsync(ModelId, Arg.Any<IReadOnlyList<Guid>>(), Arg.Any<CancellationToken>())
                 .Returns(((IReadOnlyList<Guid>)[PinnedMachine], (IReadOnlyList<Guid>)[ReferenceMachine, PinnedMachine]));
             Machines.GetReferenceMachineAsync(Arg.Any<IReadOnlyList<Guid>>(), "PLA", null, Arg.Any<CancellationToken>())
@@ -80,8 +80,8 @@ public sealed class PinnedQuoteFlowTests
         result.IsSuccess.Should().BeTrue();
         result.Value.IsPinnedModelQuote.Should().BeTrue();
         result.Value.UnpinnedPriceVnd.Should().Be(1231000);
-        result.Value.PinSurchargeCoefficient.Should().Be(1.15m);
-        if (pinnedHours == 58) result.Value.TotalPrice.Should().Be(1317000);
+        result.Value.PinSurchargeCoefficient.Should().Be(1m);
+        if (pinnedHours == 58) result.Value.TotalPrice.Should().Be(1145000);
         else result.Value.TotalPrice.Should().BeGreaterThan(result.Value.UnpinnedPriceVnd!.Value * 1.1m);
         var item = s.Saved!.Items.Single();
         item.QuotedMachineId.Should().Be(s.PinnedMachine);
@@ -89,6 +89,7 @@ public sealed class PinnedQuoteFlowTests
         item.ProfileVersion.Should().Be("profile-v1");
         item.BatchTotalAmount.Should().Be(result.Value.TotalPrice);
         var calculation = JsonSerializer.Deserialize<QuotePriceBreakdown>(item.CalculationJson!)!;
+        calculation.PinSurchargeAmount.Should().Be(0m);
         calculation.Requirements!.PinnedModelId.Should().Be(s.ModelId);
         calculation.PricingParameters!.Version.Should().Be(s.Saved.PricingVersion);
 

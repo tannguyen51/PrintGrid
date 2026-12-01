@@ -102,7 +102,10 @@ export default function OrderConfigPage() {
   const [polishing, setPolishing] = useState(false)
   const [layerIndex, setLayerIndex] = useState(1) // Standard
   const [infill, setInfill] = useState(30)
-  const [quantity, setQuantity] = useState(1)
+  const [quantityInput, setQuantityInput] = useState('1')
+  const parsedQuantity = Number(quantityInput)
+  const quantityValid = Number.isInteger(parsedQuantity) && parsedQuantity >= 1 && parsedQuantity <= 100
+  const quantity = quantityValid ? parsedQuantity : 1
   const [configError, setConfigError] = useState<string | null>(null)
 
   // Section 3: tech constraints (doc §3, BR-03)
@@ -419,8 +422,10 @@ export default function OrderConfigPage() {
                 label="Số lượng"
                 type="number"
                 inputProps={{ min: 1, max: 100 }}
-                value={quantity}
-                onChange={(e) => setQuantity(Math.min(100, Math.max(1, Math.floor(Number(e.target.value) || 1))))}
+                value={quantityInput}
+                onChange={(e) => setQuantityInput(e.target.value)}
+                onBlur={() => setQuantityInput(String(Math.min(100, Math.max(1, Math.floor(parsedQuantity || 1)))))}
+                error={!quantityValid}
                 sx={{ width: { xs: '100%', sm: 160 } }}
               />
               <Box sx={{ flex: 1 }} />
@@ -429,7 +434,7 @@ export default function OrderConfigPage() {
                 color="primary"
                 size="large"
                 onClick={handleGetQuote}
-                disabled={createQuote.isPending || !machineSelectionValid || !colorMappingValid}
+                disabled={createQuote.isPending || !machineSelectionValid || !colorMappingValid || !quantityValid}
                 endIcon={createQuote.isPending ? <CircularProgress size={18} color="inherit" /> : <PriceCheckRounded />}
               >
                 {createQuote.isPending ? 'Đang phân tích…' : 'Nhận báo giá'}

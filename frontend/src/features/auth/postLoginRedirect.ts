@@ -32,14 +32,21 @@ function canOpenWith(path: string, roles: string[]): boolean {
   return true
 }
 
+function roleHome(roles: string[]): string {
+  if (roles.includes('Admin')) return '/admin'
+  if (roles.includes('OpsManager')) return '/scheduling'
+  return '/'
+}
+
 export function resolvePostLoginPath(state: unknown, roles: string[] = []): string {
+  const fallback = roleHome(roles)
   const from = (state as { from?: unknown } | null | undefined)?.from
-  if (typeof from !== 'string') return '/'
-  if (!from.startsWith('/') || from.startsWith('//')) return '/'
+  if (typeof from !== 'string') return fallback
+  if (!from.startsWith('/') || from.startsWith('//')) return fallback
 
   const path = from.split(/[?#]/, 1)[0]
-  if (path === '/login' || path === '/register') return '/'
-  if (!canOpenWith(path, roles)) return '/'
+  if (path === '/login' || path === '/register') return fallback
+  if (!canOpenWith(path, roles)) return fallback
 
   return from
 }

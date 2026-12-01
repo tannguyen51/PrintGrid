@@ -110,7 +110,6 @@ export default function AdminCommercialConfigurationPage() {
         <Grid size={{ xs: 12, md: 6 }}><TextField fullWidth type="number" label="Tỷ lệ lỗi (%)" value={(params.failureRate ?? 0) * 100} inputProps={{ min: 0, max: 99, step: 0.1 }} onChange={e => setParams(p => ({ ...p, failureRate: Number(e.target.value) / 100 }))} /></Grid>
         <Grid size={{ xs: 12, md: 6 }}><TextField fullWidth type="number" label="Đánh bóng (đồng/sản phẩm)" value={params.polishingPerUnit ?? 0} inputProps={{ min: 0 }} onChange={e => number('polishingPerUnit', e.target.value)} /></Grid>
         {([
-          ['pinSurchargeCoefficient', 'Hệ số chỉ định model', 1.15, 1, 0.01],
           ['materialWasteRate', 'Tỷ lệ hao hụt (0–1)', 0.03, 0, 0.01],
           ['setupFeePerPlate', 'Chuẩn bị (đồng/bàn)', 20000, 0, 1000],
           ['failureCompletionRatio', 'Tỷ lệ hoàn thành khi lỗi (0–1)', 0.5, 0, 0.01],

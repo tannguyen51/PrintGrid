@@ -23,11 +23,11 @@ const fmt = (value: number) => new Intl.NumberFormat('vi-VN', { maximumFractionD
 const materialName = (code: string) => MATERIALS.find(x => x.code === code)?.name ?? code
 const colorInfo = (code: string) => COLORS.find(x => x.code === normalizeMaterialColor(code))
 const materialInputLabel = (code: string) => `${code} — ${materialName(code)}`
-const colorInputLabel = (code: string) => `${colorInfo(code)?.label ?? code} — ${code}`
+const colorInputLabel = (code: string) => (colorInfo(code)?.label ?? code).toLocaleUpperCase('vi-VN')
 
 function ColorDot({ code, size = 24 }: { code: string; size?: number }) {
   const color = colorInfo(code)
-  return <Box aria-hidden sx={{ width: size, height: size, flex: '0 0 auto', borderRadius: '50%', bgcolor: color?.hex ?? '#E5E7EB', border: '1px solid', borderColor: ['WHITE', 'TRANSPARENT'].includes(code) ? 'divider' : 'transparent', boxShadow: '0 1px 2px rgba(15,23,42,.12)' }} />
+  return <Box aria-hidden sx={{ width: size, height: size, flex: '0 0 auto', borderRadius: '50%', bgcolor: color?.hex ?? '#E5E7EB' }} />
 }
 
 export default function InventoryPage() {
@@ -133,9 +133,9 @@ export default function InventoryPage() {
             if (reason === 'input' && colorInput !== colorInputLabel(colorCode)) { setColorInput(value); setColor(value.trim().toUpperCase()) }
           }}
           getOptionLabel={code => colorInputLabel(code)}
-          renderOption={(props, code) => { const item = colorInfo(code); return <Box component="li" {...props} key={code} sx={{ gap: 1.5 }}><ColorDot code={code} /><Box><Typography fontWeight={700}>{item?.label ?? code}</Typography><Typography variant="caption" color="text.secondary">{code}</Typography></Box></Box> }}
+          renderOption={(props, code) => <Box component="li" {...props} key={code} sx={{ gap: 1.5 }}><ColorDot code={code} /><Typography fontWeight={700}>{colorInputLabel(code)}</Typography></Box>}
           renderInput={params => <TextField {...params} required label="Màu sắc" placeholder="Tìm màu" InputProps={{ ...params.InputProps, startAdornment: <><InputAdornment position="start"><ColorDot code={colorCode} size={20} /></InputAdornment>{params.InputProps.startAdornment}</> }} />} /></Grid>
-        <Grid size={{ xs: 12 }}><Typography variant="caption" color="text.secondary" display="block" mb={1}>Chọn nhanh màu phổ biến</Typography><Stack direction="row" gap={1} flexWrap="wrap">{COLORS.map(color => <Chip key={color.code} clickable onClick={() => { setColor(color.code); setColorInput(colorInputLabel(color.code)) }} variant={colorCode === color.code ? 'filled' : 'outlined'} color={colorCode === color.code ? 'primary' : 'default'} avatar={<Avatar sx={{ bgcolor: 'transparent !important' }}><ColorDot code={color.code} size={18} /></Avatar>} label={color.label} />)}</Stack></Grid>
+        <Grid size={{ xs: 12 }}><Typography variant="caption" color="text.secondary" display="block" mb={1}>Chọn nhanh màu phổ biến</Typography><Stack direction="row" gap={1} flexWrap="wrap">{COLORS.map(color => <Chip key={color.code} clickable onClick={() => { setColor(color.code); setColorInput(colorInputLabel(color.code)) }} icon={<ColorDot code={color.code} size={18} />} label={colorInputLabel(color.code)} sx={{ border: 0, bgcolor: colorCode === color.code ? 'action.selected' : 'transparent', '&:hover': { bgcolor: 'action.hover' }, '& .MuiChip-icon': { ml: 1 } }} />)}</Stack></Grid>
         <Grid size={{ xs: 12, sm: 6 }}><TextField fullWidth required label="Khối lượng nhập thêm" type="number" value={quantityGrams} onChange={e => setQuantity(Number(e.target.value))} inputProps={{ min: 0, step: .01 }} InputProps={{ endAdornment: <InputAdornment position="end">gram</InputAdornment> }} helperText="Số gram này sẽ được cộng vào lượng đang có" /></Grid>
         <Grid size={{ xs: 12, sm: 6 }}><TextField fullWidth required label="Ngưỡng cảnh báo" type="number" value={reorderPointGrams} onChange={e => setReorder(Number(e.target.value))} inputProps={{ min: 0, step: .01 }} InputProps={{ endAdornment: <InputAdornment position="end">gram</InputAdornment> }} helperText="Cảnh báo khi tồn kho bằng hoặc thấp hơn mức này" /></Grid>
         <Grid size={{ xs: 12 }}><Stack direction="row" justifyContent="flex-end"><Button type="submit" size="large" variant="contained" startIcon={<SaveRounded />} disabled={save.isPending || !materialCode.trim() || !colorCode.trim() || quantityGrams <= 0 || reorderPointGrams < 0} sx={{ px: 3, minWidth: 190 }}>{save.isPending ? 'Đang lưu...' : 'Cộng vào kho'}</Button></Stack></Grid>

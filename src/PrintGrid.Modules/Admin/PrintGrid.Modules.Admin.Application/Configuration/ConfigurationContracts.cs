@@ -21,7 +21,7 @@ public sealed record CommercialParametersDto(
     decimal LabProvisionalBaseScore = 0.5m,
     int LabProvisionalWeightK = 5,
     int LabProvisionalThreshold = 10,
-    decimal PinSurchargeCoefficient = 1.15m,
+    decimal PinSurchargeCoefficient = 1m,
     decimal MaterialWasteRate = .03m,
     decimal SetupFeePerPlate = 20_000m,
     decimal FailureCompletionRatio = .5m,
