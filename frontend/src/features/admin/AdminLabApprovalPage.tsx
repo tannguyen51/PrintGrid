@@ -17,9 +17,10 @@ import {
   Select,
   Stack,
   TextField,
+  Tooltip,
   Typography,
 } from '@mui/material'
-import { CheckCircleRounded, CloseRounded, FactoryRounded, SearchRounded } from '@mui/icons-material'
+import { CheckCircleRounded, CloseRounded, FactoryRounded, PrecisionManufacturingRounded, SearchRounded } from '@mui/icons-material'
 import { ServerPaginationBar } from '../../shared/components/ServerPaginationBar'
 import { getApiErrorMessage } from '../../shared/api/apiError'
 import { useApproveLab, useLabsPaged, useRejectLab } from '../ops/useLabs'
@@ -53,6 +54,7 @@ export default function AdminLabApprovalPage() {
   const [rejectTarget, setRejectTarget] = useState<Lab | null>(null)
   const [rejectReason, setRejectReason] = useState('')
   const [notice, setNotice] = useState<string | null>(null)
+  const [expandedMachineLabs, setExpandedMachineLabs] = useState<Set<string>>(() => new Set())
 
   const items = labs.data?.items ?? []
   const pendingInPage = items.filter((lab) => lab.status === 'Pending').length
@@ -207,6 +209,9 @@ export default function AdminLabApprovalPage() {
 
         <Stack spacing={2}>
           {items.map((lab) => {
+            const machinesExpanded = expandedMachineLabs.has(lab.id)
+            const visibleMachines = machinesExpanded ? lab.machines : lab.machines.slice(0, 3)
+            const hiddenMachineCount = lab.machines.length - visibleMachines.length
             const missing = [
               lab.machines.length === 0 ? 'máy' : null,
               lab.materialStockCount === 0 ? 'vật liệu' : null,
@@ -266,14 +271,25 @@ export default function AdminLabApprovalPage() {
                       Lịch: {lab.operatingHours || 'Chưa khai'}
                     </Typography>
                     {lab.machines.length > 0 && (
-                      <Typography variant="body2" color="text.secondary" mt={0.75}>
-                        {lab.machines
-                          .map(
-                            (machine) =>
-                              `${machine.name} (${machine.printerConfiguration?.manufacturer ? `${machine.printerConfiguration.manufacturer} ` : ''}${machine.model})`,
-                          )
-                          .join(' · ')}
-                      </Typography>
+                      <Stack direction="row" alignItems="center" flexWrap="wrap" useFlexGap gap={0.75} mt={1.25}>
+                        <Stack direction="row" spacing={0.5} alignItems="center" sx={{ mr: 0.25 }}>
+                          <PrecisionManufacturingRounded sx={{ fontSize: 17, color: 'text.secondary' }} />
+                          <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 700 }}>Thiết bị</Typography>
+                        </Stack>
+                        {visibleMachines.map((machine) => {
+                          const specification = `${machine.printerConfiguration?.manufacturer ? `${machine.printerConfiguration.manufacturer} ` : ''}${machine.model}`
+                          return <Tooltip key={machine.id} title={specification}><Chip size="small" variant="outlined" label={machine.name} sx={{ maxWidth: 210, '& .MuiChip-label': { overflow: 'hidden', textOverflow: 'ellipsis' } }} /></Tooltip>
+                        })}
+                        {(hiddenMachineCount > 0 || machinesExpanded && lab.machines.length > 3) && (
+                          <Button size="small" variant="text" sx={{ minWidth: 0, px: 1, fontSize: 12, fontWeight: 700 }} onClick={() => setExpandedMachineLabs(current => {
+                            const next = new Set(current)
+                            if (machinesExpanded) next.delete(lab.id); else next.add(lab.id)
+                            return next
+                          })}>
+                            {machinesExpanded ? 'Thu gọn' : `+${hiddenMachineCount} máy`}
+                          </Button>
+                        )}
+                      </Stack>
                     )}
                     {lab.status === 'Rejected' && lab.rejectionReason && (
                       <Alert severity="error" sx={{ mt: 1 }}>
