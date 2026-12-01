@@ -29,8 +29,10 @@ export default function HomePage() {
   // staff jump to their console. Null hides the button when there is no console yet.
   const staffLink = showStaffNavbar ? staffPrimaryLink(user?.roles ?? []) : null
 
-  if (isAuthenticated && user?.roles.includes('Admin')) return <Navigate to="/admin" replace />
+  // A dual-role OpsManager/Admin account should enter the operations workspace.
+  // The ordering must match resolvePostLoginPath's role-home precedence.
   if (isAuthenticated && user?.roles.includes('OpsManager')) return <Navigate to="/scheduling" replace />
+  if (isAuthenticated && user?.roles.includes('Admin')) return <Navigate to="/admin" replace />
 
   if (showCustomerNavbar) {
     return (

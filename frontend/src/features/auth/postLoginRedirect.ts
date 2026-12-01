@@ -33,8 +33,10 @@ function canOpenWith(path: string, roles: string[]): boolean {
 }
 
 function roleHome(roles: string[]): string {
-  if (roles.includes('Admin')) return '/admin'
+  // Operations is the primary working console for dual-role accounts. Keep this
+  // check ahead of Admin so an OpsManager never lands in the admin overview.
   if (roles.includes('OpsManager')) return '/scheduling'
+  if (roles.includes('Admin')) return '/admin'
   return '/'
 }
 
