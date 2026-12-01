@@ -60,7 +60,7 @@ public sealed class CommercialPolicyProvider(PrintGridDbContext context) : IComm
             parameters.PricePerPrintHour,
             PricingParameterSet.Active.TimeMultiplierByLayer,
             parameters.ColorPricePerKg, parameters.FailureRate, parameters.PolishingPerUnit,
-            1m, parameters.MaterialWasteRate, parameters.SetupFeePerPlate,
+            parameters.PinSurchargeCoefficient, parameters.MaterialWasteRate, parameters.SetupFeePerPlate,
             parameters.FailureCompletionRatio, parameters.HubHandlingFee, parameters.PriceRoundingIncrement,
             parameters.MinPinMachines, parameters.MinPinLabs, parameters.ReferenceProfileIds);
 

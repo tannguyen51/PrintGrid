@@ -60,7 +60,7 @@ export function QuotePriceDetails({ quote, collapsibleDetails = false }: { quote
             <Row label={calculation.failureRate != null ? `Dự phòng lỗi (${fmt(calculation.failureRate * 100)}%)` : 'Dự phòng lỗi'} value={`${fmt(calculation.failureAllowance)} đ`} />
             <Row label={calculation.polishingPerUnit != null ? `Đánh bóng (${fmt(calculation.polishingPerUnit)} đ/sản phẩm)` : 'Đánh bóng'} value={`${fmt(calculation.serviceAmount)} đ`} />
             {!!calculation.hubAmount && <Row label="Xử lý tại Hub" value={`${fmt(calculation.hubAmount)} đ`} />}
-            {(calculation.pinSurchargeCoefficient ?? 1) > 1 && <Row label={`Phụ phí chỉ định model (×${calculation.pinSurchargeCoefficient})`}
+            {(calculation.pinSurchargeCoefficient ?? 1) > 1 && <Row label="Phụ phí chỉ định model"
               value={`${fmt(calculation.pinSurchargeAmount ?? 0)} đ`} />}
             <Row label="Giá trung bình / sản phẩm" value={`${fmt(calculation.totalAmount / item.quantity)} đ`} />
           </> : <>

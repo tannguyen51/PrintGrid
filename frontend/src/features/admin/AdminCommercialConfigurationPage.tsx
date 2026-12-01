@@ -113,6 +113,7 @@ export default function AdminCommercialConfigurationPage() {
           ['materialWasteRate', 'Tỷ lệ hao hụt (0–1)', 0.03, 0, 0.01],
           ['setupFeePerPlate', 'Chuẩn bị (đồng/bàn)', 20000, 0, 1000],
           ['failureCompletionRatio', 'Tỷ lệ hoàn thành khi lỗi (0–1)', 0.5, 0, 0.01],
+          ['pinSurchargeCoefficient', 'Hệ số chỉ định model', 1.15, 1, 0.01],
           ['priceRoundingIncrement', 'Bước làm tròn (đồng)', 1000, 1, 1],
           ['minPinMachines', 'Số máy tối thiểu để chỉ định', 3, 3, 1],
           ['minPinLabs', 'Số lab tối thiểu để chỉ định', 2, 2, 1],

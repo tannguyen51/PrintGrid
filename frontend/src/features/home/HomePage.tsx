@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Box } from '@mui/material'
-import { useNavigate } from 'react-router-dom'
+import { Navigate, useNavigate } from 'react-router-dom'
 import { AuthDialog, type AuthMode } from '../auth/components/AuthDialog'
 import { HomeFooter } from './components/HomeFooter'
 import { useAuth } from '../../app/AuthContext'
@@ -28,6 +28,9 @@ export default function HomePage() {
   // Each signed-in role gets an action, never the signup button: customers order,
   // staff jump to their console. Null hides the button when there is no console yet.
   const staffLink = showStaffNavbar ? staffPrimaryLink(user?.roles ?? []) : null
+
+  if (isAuthenticated && user?.roles.includes('Admin')) return <Navigate to="/admin" replace />
+  if (isAuthenticated && user?.roles.includes('OpsManager')) return <Navigate to="/scheduling" replace />
 
   if (showCustomerNavbar) {
     return (

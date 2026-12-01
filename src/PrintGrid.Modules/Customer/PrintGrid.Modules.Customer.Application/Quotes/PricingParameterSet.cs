@@ -15,8 +15,8 @@ public sealed record PricingParameterSet(
     IReadOnlyDictionary<string, decimal>? ColorPricePerKg = null,
     decimal FailureRate = 0m,
     decimal PolishingPerUnit = 0m,
-    /// <summary>Machine-model pinning no longer adds a price surcharge.</summary>
-    decimal PinSurchargeCoefficient = 1m,
+    /// <summary>Section 4 BR-05: Surcharge coefficient when customer pins a machine model (default 1.15).</summary>
+    decimal PinSurchargeCoefficient = 1.15m,
     decimal MaterialWasteRate = .03m,
     decimal SetupFeePerPlate = 20_000m,
     decimal FailureCompletionRatio = .5m,
@@ -41,7 +41,7 @@ public sealed record PricingParameterSet(
         V202609.DensityGramsPerCm3,
         94_500m,
         V202609.TimeMultiplierByLayer,
-        PinSurchargeCoefficient: 1m);
+        PinSurchargeCoefficient: 1.15m);
 
     /// <summary>Append-only history; newest entry is what new quotes use (FR-ADMIN-002 will extend this into DB config).</summary>
     private static IReadOnlyList<PricingParameterSet> All { get; } = [V202609, V202610];

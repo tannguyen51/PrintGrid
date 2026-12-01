@@ -40,6 +40,7 @@ function roleHome(roles: string[]): string {
 
 export function resolvePostLoginPath(state: unknown, roles: string[] = []): string {
   const fallback = roleHome(roles)
+  if (fallback !== '/') return fallback
   const from = (state as { from?: unknown } | null | undefined)?.from
   if (typeof from !== 'string') return fallback
   if (!from.startsWith('/') || from.startsWith('//')) return fallback
