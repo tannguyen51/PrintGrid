@@ -1,22 +1,36 @@
-import { Accordion, AccordionDetails, AccordionSummary, Box, Divider, Stack, Table, TableBody,
-  TableCell, TableHead, TableRow, Typography } from '@mui/material'
+import { Accordion, AccordionDetails, AccordionSummary, Box, Divider, FormControlLabel, IconButton, Radio, Stack, Table, TableBody,
+  TableCell, TableContainer, TableHead, TableRow, TextField, Typography } from '@mui/material'
 import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded'
+import { AddRounded, RemoveRounded } from '@mui/icons-material'
 import type { Quote } from './quoteTypes'
 import { colorGroupNumber, PRINT_COLORS } from '../../shared/threeMf/colorGroups'
 import { normalizeMaterialColor } from '../../shared/materialColors'
+import { toUnitQuote } from './repeatQuote'
 
 const fmt = (amount: number) => amount.toLocaleString('vi-VN')
 
-export function QuotePriceDetails({ quote, collapsibleDetails = false }: { quote: Quote; collapsibleDetails?: boolean }) {
+interface Props {
+  quote: Quote
+  collapsibleDetails?: boolean
+  unitQuote?: Quote
+  optionQuantities?: { automatic: number; pinned: number }
+  onQuantityChange?: (quantity: number, pinned: boolean) => void
+  onOptionChange?: (pinned: boolean) => void
+  checking?: boolean
+  showMachineOptions?: boolean
+}
+
+export function QuotePriceDetails({ quote, collapsibleDetails = false, unitQuote, optionQuantities,
+  onQuantityChange, onOptionChange, checking = false, showMachineOptions = true }: Props) {
   const hubReadyDate = quote.estimatedHubReadyDate || quote.promisedDeliveryDate
   const parsedHubDate = hubReadyDate ? new Date(hubReadyDate.includes('T') ? hubReadyDate : `${hubReadyDate}T00:00:00`) : null
   const hubDateLabel = parsedHubDate && Number.isFinite(parsedHubDate.getTime())
-    ? parsedHubDate.toLocaleDateString('vi-VN') : 'Chưa có dự kiến'
+    ? parsedHubDate.toLocaleDateString('vi-VN') : checking ? 'Đang kiểm tra…' : 'Chưa có dự kiến'
   const pinnedName = quote.items.find(item => item.calculation?.requirements?.pinnedModelName)?.calculation?.requirements?.pinnedModelName
 
   const summary = <Box sx={{ bgcolor: 'rgba(111,85,255,0.06)', borderRadius: 2.5, p: 2 }}>
     <Stack spacing={.75}>
-      <Typography variant="body2" color="text.secondary">Tổng giá in</Typography>
+      <Typography variant="body2" color="text.secondary">Giá in phương án đang chọn</Typography>
       <Typography component="p" sx={{ fontWeight: 800, fontSize: { xs: '1.9rem', sm: '2.25rem' }, lineHeight: 1.2, letterSpacing: '-0.035em', overflowWrap: 'anywhere' }}>
         {fmt(quote.totalPrice)} <Typography component="span" sx={{ fontSize: '1rem', fontWeight: 650, letterSpacing: 0 }}>{quote.currency}</Typography>
       </Typography>
@@ -76,27 +90,72 @@ export function QuotePriceDetails({ quote, collapsibleDetails = false }: { quote
     <Typography variant="caption" color="text.secondary">Kỳ giá {quote.pricingVersion}</Typography>
   </Stack>
 
-  const comparison = quote.isPinnedModelQuote && quote.unpinnedPriceVnd != null && <Box>
+  const basis = quote.items[0]?.calculation?.configurationBasis
+  const comparisonSource = unitQuote ?? (basis?.pinned ? toUnitQuote(quote) : quote)
+  const hasAlternative = showMachineOptions && comparisonSource.isPinnedModelQuote && comparisonSource.unpinnedPriceVnd != null
+  const editable = !!onQuantityChange && unitQuote?.items[0]?.quantity === 1
+  const quantities = optionQuantities ?? { automatic: basis?.automaticQuantity ?? quote.items[0]?.quantity ?? 1,
+    pinned: basis?.pinnedQuantity ?? quote.items[0]?.quantity ?? 1 }
+  const showQuantity = editable || !!basis
+  const options = hasAlternative ? [false, true] : [!!quote.isPinnedModelQuote]
+  const comparison = (hasAlternative || editable) && <Box>
     <Typography variant="body2" fontWeight={750} mb={1}>So sánh phương án in</Typography>
-    <Table size="small" aria-label="So sánh báo giá theo model máy" sx={{ tableLayout: 'fixed',
-      '& .MuiTableCell-root': { px: { xs: .75, sm: 1.5 }, whiteSpace: 'normal', overflowWrap: 'anywhere' } }}>
-      <TableHead><TableRow><TableCell sx={{ width: '40%' }}>Phương án</TableCell><TableCell align="right" sx={{ width: '30%' }}>Giá in</TableCell><TableCell sx={{ width: '30%' }}>Dự kiến tại Hub</TableCell></TableRow></TableHead>
-      <TableBody>
-        <TableRow><TableCell>Hệ thống tự chọn máy</TableCell><TableCell align="right">{fmt(quote.unpinnedPriceVnd)} đ</TableCell>
-          <TableCell>{quote.unpinnedDeliveryDay ? new Date(`${quote.unpinnedDeliveryDay}T00:00:00`).toLocaleDateString('vi-VN') : 'Chưa có dự kiến'}</TableCell></TableRow>
-        <TableRow selected><TableCell>Model đã chỉ định · Đang chọn</TableCell><TableCell align="right">{fmt(quote.totalPrice)} đ</TableCell><TableCell>{hubDateLabel}</TableCell></TableRow>
-      </TableBody>
-    </Table>
-    <Typography component="p" variant="caption" color="text.secondary" sx={{ mt: 1 }}>
-      Để đổi sang phương án tự động, tắt “Bắt buộc model / dòng máy” và lấy báo giá mới.
-    </Typography>
+    <TableContainer role={onOptionChange && hasAlternative ? 'radiogroup' : undefined}
+      aria-label={onOptionChange && hasAlternative ? 'Phương án đặt in' : undefined}>
+      <Table size="small" aria-label="So sánh báo giá theo model máy" sx={{ minWidth: editable ? { xs: 0, sm: 490 } : undefined,
+      '& .MuiTableCell-root': { px: { xs: .75, sm: 1.5 }, whiteSpace: 'normal', overflowWrap: 'anywhere' },
+      ...(editable ? {
+        display: { xs: 'block', sm: 'table' },
+        '& .MuiTableBody-root': { display: { xs: 'block', sm: 'table-row-group' } },
+        '& .MuiTableBody-root .MuiTableRow-root': { display: { xs: 'grid', sm: 'table-row' }, gridTemplateColumns: 'minmax(0, 1fr) auto', p: { xs: 1.25, sm: 0 } },
+        '& .MuiTableBody-root .MuiTableCell-root': { borderBottom: { xs: 0, sm: '1px solid' }, borderColor: 'divider', py: { xs: .5, sm: 1 } },
+        '& .MuiTableBody-root .MuiTableCell-root:first-of-type': { gridColumn: '1 / -1' },
+        '& .MuiTableBody-root .MuiTableCell-root:nth-of-type(2)': { gridColumn: 1, gridRow: 2, textAlign: { xs: 'left', sm: 'right' } },
+        '& .MuiTableBody-root .MuiTableCell-root:nth-of-type(3)': { gridColumn: 1, gridRow: 3 },
+        '& .MuiTableBody-root .MuiTableCell-root:nth-of-type(4)': { gridColumn: 2, gridRow: '2 / 4', alignSelf: 'center' },
+      } : {}) }}>
+      <TableHead sx={{ display: editable ? { xs: 'none', sm: 'table-header-group' } : undefined }}><TableRow><TableCell>Phương án</TableCell><TableCell align="right">Giá in</TableCell><TableCell>Dự kiến tại Hub</TableCell>{showQuantity && <TableCell align="center">Số lượng</TableCell>}</TableRow></TableHead>
+      <TableBody>{options.map(pinned => {
+        const selected = pinned === !!quote.isPinnedModelQuote
+        const quantity = pinned ? quantities.pinned : quantities.automatic
+        const sourceItem = comparisonSource.items[0]
+        const optionCalculation = pinned ? sourceItem?.calculation?.configurationBasis?.pinned ?? sourceItem?.calculation
+          : sourceItem?.calculation?.configurationBasis?.automatic ?? sourceItem?.calculation?.unpinnedCalculation
+        const unitPrice = optionCalculation ? optionCalculation.totalAmount / (optionCalculation.quantity ?? 1)
+          : (pinned ? comparisonSource.totalPrice : comparisonSource.unpinnedPriceVnd!) / (sourceItem?.quantity ?? 1)
+        const price = selected ? quote.totalPrice : unitPrice * quantity
+        const automaticDateMatches = quantities.automatic === (basis?.automaticQuantity ?? quote.items[0]?.quantity)
+        const date = !pinned && quote.isPinnedModelQuote && automaticDateMatches ? quote.unpinnedDeliveryDay
+          : quantity === 1 ? pinned ? comparisonSource.estimatedHubReadyDate : comparisonSource.unpinnedDeliveryDay : null
+        const dateLabel = selected ? hubDateLabel : date ? new Date(`${date.split('T')[0]}T00:00:00`).toLocaleDateString('vi-VN') : onOptionChange ? 'Chọn để kiểm tra lịch' : 'Chưa có dự kiến'
+        const label = pinned ? 'Model đã chỉ định' : 'Hệ thống tự chọn máy'
+        const optionLabel = <Box><Typography component="span" variant="body2">{label}</Typography>
+          {selected && <Typography variant="caption" display="block" color="primary.main">Đang chọn</Typography>}</Box>
+        return <TableRow key={String(pinned)} selected={selected}>
+          <TableCell>{onOptionChange && hasAlternative ? <FormControlLabel sx={{ m: 0, alignItems: 'center' }}
+            control={<Radio name={`print-option-${quote.id}`} checked={selected} value={String(pinned)}
+              onChange={() => onOptionChange(pinned)} slotProps={{ input: { 'aria-label': `Đặt in: ${label}` } }} />}
+            label={optionLabel} /> : optionLabel}</TableCell>
+          <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>{editable && <Typography variant="caption" color="text.secondary" display={{ xs: 'block', sm: 'none' }}>Giá in</Typography>}{fmt(price)} đ</TableCell>
+          <TableCell>{editable && <Typography variant="caption" color="text.secondary" display={{ xs: 'block', sm: 'none' }}>Dự kiến tại Hub</Typography>}{dateLabel}</TableCell>
+          {editable && <TableCell><Typography variant="caption" color="text.secondary" textAlign="center" display={{ xs: 'block', sm: 'none' }}>Số lượng</Typography><Stack direction="row" alignItems="center" justifyContent="center">
+            <IconButton size="small" aria-label={`Giảm số lượng · ${label}`} disabled={quantity <= 1} onClick={() => onQuantityChange!(quantity - 1, pinned)}><RemoveRounded fontSize="small" /></IconButton>
+            <TextField size="small" type="number" value={quantity} sx={{ width: 56, '& input': { px: .5, textAlign: 'center', MozAppearance: 'textfield', '&::-webkit-inner-spin-button, &::-webkit-outer-spin-button': { WebkitAppearance: 'none', m: 0 } } }}
+              slotProps={{ htmlInput: { min: 1, max: 100, 'aria-label': `Số lượng · ${label}` } }}
+              onChange={event => { const value = Number(event.target.value); if (Number.isFinite(value)) onQuantityChange!(Math.min(100, Math.max(1, Math.floor(value))), pinned) }} />
+            <IconButton size="small" aria-label={`Tăng số lượng · ${label}`} disabled={quantity >= 100} onClick={() => onQuantityChange!(quantity + 1, pinned)}><AddRounded fontSize="small" /></IconButton>
+          </Stack></TableCell>}
+          {showQuantity && !editable && <TableCell align="center">{quantity}</TableCell>}
+        </TableRow>
+      })}</TableBody>
+    </Table></TableContainer>
   </Box>
 
   return <Stack spacing={collapsibleDetails ? 2 : 2.5}>
     {collapsibleDetails ? <>
       {summary}
       {comparison}
-      <Accordion key={quote.id} disableGutters elevation={0} sx={{ border: '1px solid', borderColor: 'divider',
+      <Accordion key={unitQuote?.id ?? quote.id} disableGutters elevation={0} sx={{ border: '1px solid', borderColor: 'divider',
         borderRadius: '12px !important', '&::before': { display: 'none' } }}>
         <AccordionSummary expandIcon={<ExpandMoreRounded />} aria-controls={`quote-cost-${quote.id}`}>
           <Typography variant="body2" fontWeight={650}>Chi tiết chi phí</Typography>

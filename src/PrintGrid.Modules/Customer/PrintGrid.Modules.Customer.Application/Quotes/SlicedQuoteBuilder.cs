@@ -66,7 +66,7 @@ internal sealed class SlicedQuoteBuilder(IQuoteRepository quotes, IUnitOfWork un
             if (chosen is null) return Fail("Không còn lịch khả thi cho model đã chọn. Hệ thống sẽ không tự đổi model; hãy chọn ngày khác hoặc bỏ chỉ định để báo giá lại.");
         }
 
-        var price = chosen.Price;
+        var price = chosen.Price with { UnpinnedCalculation = pinnedModel is null ? null : unpinned.Price, SizeCode = command.SizeCode ?? "ORIGINAL" };
         var quote = Quote.CreatePending(command.CustomerId, TimeSpan.FromHours(policy.QuoteValidityHours));
         var config = PrintConfiguration.Create(command.MaterialCode, criteria.Colors[0], command.LayerHeightMm,
             command.InfillPercent, command.ToleranceMm);
