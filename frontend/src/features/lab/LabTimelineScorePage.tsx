@@ -48,6 +48,20 @@ const fmtDateTime = (iso?: string | null) =>
       })
     : '—'
 
+const fmtTimelinePoint = (timestamp: number) =>
+  new Date(timestamp).toLocaleString('vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+
+const compactOrderNumber = (orderNumber?: string | null, jobId?: string) => {
+  if (!orderNumber) return `Job ${jobId?.slice(0, 6) ?? ''}`
+  const sequence = orderNumber.split('-').at(-1)
+  return sequence ? `Đơn #${sequence}` : orderNumber
+}
+
 const pct = (v?: number) => `${Math.round((v ?? 0) * 100)}%`
 
 /**
@@ -469,13 +483,25 @@ export default function LabTimelineScorePage() {
                         </Typography>
                       </Stack>
 
+                      <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 0.75, px: 0.25 }}>
+                        <Stack direction="row" spacing={0.5} alignItems="center">
+                          <ScheduleRounded sx={{ fontSize: 15, color: 'text.secondary' }} />
+                          <Typography variant="caption" sx={{ fontWeight: 700, color: 'text.secondary' }}>Lịch máy</Typography>
+                        </Stack>
+                        <Typography variant="caption" color="text.secondary">
+                          {fmtTimelinePoint(ganttBounds.minMs)} — {fmtTimelinePoint(ganttBounds.maxMs)}
+                        </Typography>
+                      </Stack>
+
                       {/* Horizontal Gantt Bar Track */}
                       <Box
                         sx={{
                           position: 'relative',
-                          height: 46,
+                          height: 52,
                           borderRadius: 2,
-                          bgcolor: 'action.hover',
+                          backgroundColor: 'action.hover',
+                          backgroundImage: 'linear-gradient(to right, rgba(109,92,231,.08) 1px, transparent 1px)',
+                          backgroundSize: '25% 100%',
                           border: '1px solid #E8EBF2',
                           overflow: 'hidden',
                         }}
@@ -533,8 +559,8 @@ export default function LabTimelineScorePage() {
                                 onClick={() => setActiveSlot(slot)}
                                 sx={{
                                   position: 'absolute',
-                                  top: 5,
-                                  bottom: 5,
+                                top: 8,
+                                bottom: 8,
                                   left: `${left}%`,
                                   width: `${width}%`,
                                   background: bg,
@@ -546,10 +572,14 @@ export default function LabTimelineScorePage() {
                                   overflow: 'hidden',
                                   whiteSpace: 'nowrap',
                                   boxShadow: '0 2px 8px rgba(37,38,58,0.18)',
+                                  border: activeSlot?.jobId === slot.jobId ? '2px solid #312E81' : '1px solid rgba(255,255,255,.65)',
+                                  transition: 'transform .15s ease, box-shadow .15s ease',
+                                  '&:hover': { transform: 'translateY(-1px)', boxShadow: '0 4px 12px rgba(37,38,58,0.24)' },
                                 }}
                               >
-                                <Typography variant="caption" sx={{ color: '#fff', fontWeight: 700 }}>
-                                  {slot.orderNumber ?? slot.jobId.slice(0, 6)} · {slot.materialCode}
+                                <Typography variant="caption" sx={{ color: '#fff', fontWeight: 800, textOverflow: 'ellipsis', overflow: 'hidden' }}>
+                                  {compactOrderNumber(slot.orderNumber, slot.jobId)}
+                                  {width >= 14 ? ` · ${slot.materialCode}` : ''}
                                   {isReprint ? ` (In lại #${slot.attemptNumber})` : ''}
                                 </Typography>
                               </Box>
