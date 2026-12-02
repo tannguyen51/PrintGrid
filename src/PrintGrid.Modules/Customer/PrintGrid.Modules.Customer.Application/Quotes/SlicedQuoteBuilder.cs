@@ -17,7 +17,7 @@ internal sealed class SlicedQuoteBuilder(IQuoteRepository quotes, IUnitOfWork un
 {
     public async Task<Result<QuoteDto>> BuildAsync(CreateQuoteCommand command, Model model, CommercialPolicy policy, CancellationToken ct)
     {
-        if (slicer is null) return Fail("Dịch vụ báo giá tự động chưa sẵn sàng.");
+        if (slicer is null) return Result.Failure<QuoteDto>(Error.Conflict("Dịch vụ báo giá tự động chưa sẵn sàng."));
         MachineSelectionCriteria criteria;
         QuoteModelEnvelope? envelope;
         try
@@ -27,6 +27,8 @@ internal sealed class SlicedQuoteBuilder(IQuoteRepository quotes, IUnitOfWork un
         }
         catch (Exception e) when (e is ArgumentException or InvalidDataException) { return Fail(e.Message); }
         var configured = await slicer.GetConfiguredMachineIdsAsync(ct);
+        if (configured.Count == 0)
+            return Result.Failure<QuoteDto>(Error.Conflict("Chưa có máy in được quản trị viên duyệt và có profile để báo giá."));
         var candidates = await machines.FilterCandidatesAsync(configured, criteria, ct);
         if (candidates.Count == 0) return Fail("Không có máy đáp ứng cấu hình và ràng buộc kỹ thuật đã chọn.");
 

@@ -51,10 +51,12 @@ public class Week4HubConsolidationTests
         quote.MarkReady(DateOnly.FromDateTime(DateTime.UtcNow.AddDays(4)), PricingParameterSet.Active.Version, "test");
 
         var order = Order.CreateFromQuote(quote, address, orderNumber);
-        // FR-CUST-012 / BR-PAY-008: shipment requires the order to be fully settled.
+        // Shipment fixtures must satisfy settlement and the existing COD confirmation gate.
         order.ApplyPayment(priceAmount, "pay-tx");
         order.TransitionTo(OrderStatus.InProduction);
         order.TransitionTo(OrderStatus.QualityCheck);
+        order.RequestCodConfirmation().IsSuccess.Should().BeTrue();
+        order.ConfirmCodReceipt(true, customerId).IsSuccess.Should().BeTrue();
         // Goods-out gate: every item must have passed hub QC (ItemStatus = Completed) before it can ship.
         foreach (var item in order.Items) item.UpdateStatus("Completed");
         order.SetReadyForPackingAt(readyAtUtc);
