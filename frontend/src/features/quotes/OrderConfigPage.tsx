@@ -511,16 +511,15 @@ export default function OrderConfigPage() {
               }}
               onPinnedModelChange={id => { setRequestedPinnedModelId(id); setPinnedModelId(id); setConfigurationError(null) }} onValidityChange={setMachineSelectionValid} />
 
-            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2.5} alignItems="center">
-              <Typography variant="body2" color="text.secondary">Báo giá cho 1 sản phẩm. Điều chỉnh số lượng tại bảng giá sau khi có kết quả.</Typography>
-              <Box sx={{ flex: 1 }} />
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2.5} alignItems={{ xs: 'stretch', sm: 'center' }}>
+              <Typography variant="body2" color="text.secondary" sx={{ flex: 1, minWidth: 0 }}>Báo giá cho 1 sản phẩm. Điều chỉnh số lượng tại bảng giá sau khi có kết quả.</Typography>
               <Button
                 variant="contained"
                 color="primary"
                 size="large"
                 onClick={handleGetQuote}
                 disabled={createQuote.isPending || !machineSelectionValid || !colorMappingValid}
-                endIcon={createQuote.isPending ? <CircularProgress size={18} color="inherit" /> : <PriceCheckRounded />}
+                sx={{ flexShrink: 0, whiteSpace: 'nowrap', minHeight: 48, px: 3, width: { xs: '100%', sm: 'auto' } }}
               >
                 {createQuote.isPending ? 'Đang phân tích…' : 'Nhận báo giá'}
               </Button>
@@ -557,7 +556,7 @@ export default function OrderConfigPage() {
                 {updatingConfiguration && !configurationError && <Typography role="status" variant="body2" color="text.secondary">Đang kiểm tra lịch tại Hub…</Typography>}
                 {configurationError && <Alert severity="error" action={<Button onClick={() => setConfigurationRetry(value => value + 1)}>Thử lại</Button>}>{configurationError}</Alert>}
                 {configError && <Alert severity="error">{configError}</Alert>}
-                {quote?.status === 'PendingReview' && <Alert severity="info">Báo giá đã gửi đến Ops. Đơn chuyển sang bước thanh toán sau khi được duyệt.</Alert>}
+                {quote?.status === 'PendingReview' && <Alert severity="info">Báo giá đã được gửi để duyệt. Đơn chuyển sang bước thanh toán sau khi được duyệt.</Alert>}
                 {quoteStatus.isError && <Alert severity="warning">Không cập nhật được trạng thái báo giá. Vui lòng thử cập nhật lại.</Alert>}
                 {quote && ['Draft', 'Ready'].includes(quote.status) && !expiry?.expired && <Button variant="outlined"
                   onClick={() => deliveryForm.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
@@ -586,7 +585,7 @@ export default function OrderConfigPage() {
 
               {quote.status === 'Draft' && (
                 <Alert severity="info">
-                  Đây là bản nháp tính giá, chưa gửi đến Ops. Chọn địa chỉ nhận hàng, ngày mong muốn và bấm “Gửi duyệt báo giá” để tạo đơn chờ duyệt.
+                  Đây là bản nháp tính giá. Chọn địa chỉ nhận hàng, ngày mong muốn và bấm “Gửi duyệt báo giá” để tạo đơn chờ duyệt.
                 </Alert>
               )}
 

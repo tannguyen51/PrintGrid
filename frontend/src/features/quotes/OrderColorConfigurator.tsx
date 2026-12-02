@@ -87,8 +87,7 @@ export function OrderColorConfigurator({ url, format, failed, assignments, singl
           <Button aria-pressed={selected === group.id} onClick={() => setSelected(selected === group.id ? null : group.id)}
             sx={{ flex: 1, justifyContent: 'flex-start', textTransform: 'none', color: 'text.primary', gap: 1 }}>
             {swatch(group.originalColorHex)}
-            <Box sx={{ textAlign: 'left' }}><Typography fontSize={13} fontWeight={650}>Nhóm {group.slot} · {originalName}</Typography>
-              <Typography variant="caption" color="text.secondary">Màu gốc {group.originalColorHex}</Typography></Box>
+            <Typography sx={{ textAlign: 'left' }} fontSize={13} fontWeight={650}>Nhóm {group.slot} · {originalName}</Typography>
           </Button>
           <FormControl size="small" sx={{ width: { xs: '100%', sm: 180 } }}>
             <InputLabel id={`print-color-${group.slot}`}>Màu in nhóm {group.slot}</InputLabel>

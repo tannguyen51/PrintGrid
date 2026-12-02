@@ -8,6 +8,7 @@ import { normalizeMaterialColor } from '../../shared/materialColors'
 import { toUnitQuote } from './repeatQuote'
 
 const fmt = (amount: number) => amount.toLocaleString('vi-VN')
+const colorLabel = (code: string) => PRINT_COLORS.find(color => color.code === normalizeMaterialColor(code))?.label ?? 'Màu khác'
 
 interface Props {
   quote: Quote
@@ -55,10 +56,10 @@ export function QuotePriceDetails({ quote, collapsibleDetails = false, unitQuote
       const calculation = item.calculation
       return <Box key={item.id}>
         <Stack spacing={1}>
-          <Row label="Vật liệu / màu" value={`${item.materialCode} · ${calculation?.colors.map(c => c.colorCode).join(', ') ?? item.colorCode}`} />
+          <Row label="Vật liệu / màu" value={`${item.materialCode} · ${calculation?.colors.map(c => colorLabel(c.colorCode)).join(', ') ?? colorLabel(item.colorCode)}`} />
           {calculation?.colorAssignments?.map((assignment, index) => <Row key={assignment.groupId}
-            label={`Nhóm màu gốc ${colorGroupNumber(assignment.groupId, index + 1)}${assignment.originalColorHex ? ` (${assignment.originalColorHex})` : ''}`}
-            value={PRINT_COLORS.find(c => c.code === normalizeMaterialColor(assignment.colorCode))?.label ?? assignment.colorCode} />)}
+            label={`Nhóm màu gốc ${colorGroupNumber(assignment.groupId, index + 1)}`}
+            value={colorLabel(assignment.colorCode)} />)}
           {calculation?.requirements?.pinnedModelName && <Row label="Model máy bắt buộc" value={calculation.requirements.pinnedModelName} />}
           {calculation ? <>
             <Row label="Kích thước sau điều chỉnh" value={`${fmt(calculation.widthMm)} × ${fmt(calculation.depthMm)} × ${fmt(calculation.heightMm)} mm`} />
@@ -66,12 +67,11 @@ export function QuotePriceDetails({ quote, collapsibleDetails = false, unitQuote
             {!!calculation.toolChangeCount && <Row label="Số lần đổi màu" value={fmt(calculation.toolChangeCount)} />}
             {(calculation.sourcePlateCount ?? 1) > 1 && <Row label="Số bàn in trong file" value={fmt(calculation.sourcePlateCount!)} />}
             {calculation.colors.map(color => <Row key={color.colorCode}
-              label={color.pricePerKg != null ? `${color.colorCode}: ${fmt(color.grams)} g × ${fmt(color.pricePerKg)} đ/kg` : `Vật liệu ${color.colorCode}`}
+              label={color.pricePerKg != null ? `${colorLabel(color.colorCode)}: ${fmt(color.grams)} g × ${fmt(color.pricePerKg)} đ/kg` : `Vật liệu ${colorLabel(color.colorCode)}`}
               value={color.amount != null ? `${fmt(color.amount)} đ` : `${fmt(color.grams)} g`} />)}
             <Row label="Vật liệu cả đơn" value={`${fmt(calculation.materialAmount)} đ`} />
             <Row label={calculation.pricePerHour != null ? `Giờ máy (${fmt(calculation.pricePerHour)} đ/giờ)` : 'Giờ máy'} value={`${fmt(calculation.machineAmount)} đ`} />
             {!!calculation.setupAmount && <Row label={`Chuẩn bị ${calculation.plateCount ?? 1} bàn in`} value={`${fmt(calculation.setupAmount)} đ`} />}
-            <Row label={calculation.failureRate != null ? `Dự phòng lỗi (${fmt(calculation.failureRate * 100)}%)` : 'Dự phòng lỗi'} value={`${fmt(calculation.failureAllowance)} đ`} />
             <Row label={calculation.polishingPerUnit != null ? `Đánh bóng (${fmt(calculation.polishingPerUnit)} đ/sản phẩm)` : 'Đánh bóng'} value={`${fmt(calculation.serviceAmount)} đ`} />
             {!!calculation.hubAmount && <Row label="Xử lý tại Hub" value={`${fmt(calculation.hubAmount)} đ`} />}
             {(calculation.pinSurchargeCoefficient ?? 1) > 1 && <Row label="Phụ phí chỉ định model"
