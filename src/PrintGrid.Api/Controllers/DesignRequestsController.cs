@@ -139,7 +139,7 @@ public sealed record CreateDesignRequestBody(
 
 public sealed record ChangeDesignRequestStatusBody(string Status);
 
-public sealed class UploadDesignImagesRequest(List<IFormFile>? images)
+public sealed class UploadDesignImagesRequest
 {
-    public List<IFormFile>? Images { get; } = images;
+    public List<IFormFile>? Images { get; set; }
 }
