@@ -1,9 +1,12 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using PrintGrid.Api.Authorization;
+using PrintGrid.Api.Hubs;
 using PrintGrid.Infrastructure.Shared.Persistence;
+using PrintGrid.Infrastructure.Shared.Persistence.Notifications;
 using PrintGrid.Modules.Admin.Application.AuditLogs;
 using PrintGrid.Modules.Scheduling.Application.Abstractions;
 using PrintGrid.Modules.Scheduling.Application.Mappings;
@@ -21,7 +24,8 @@ public sealed class CuraProfilesController(
     IMachineProfileMatcher matcher,
     ISchedulingRegistryQueryService registryQueries,
     IConfiguration configuration,
-    IAuditLogWriter audit) : ControllerBase
+    IAuditLogWriter audit,
+    IHubContext<NotificationHub>? notificationHub = null) : ControllerBase
 {
     private string EngineVersion => configuration["QuoteSlicer:EngineVersion"] ?? "5.11.0";
 
@@ -205,6 +209,65 @@ public sealed class CuraProfilesController(
         { return Invalid(e.Message); }
     }
 
+    [HttpPost("proposals/batch")]
+    [Authorize(Roles = $"{Roles.LabManager},{Roles.LabOperator}")]
+    [RequestSizeLimit(20 * 1024 * 1024)]
+    public async Task<IActionResult> ProposeBatch(SubmitCuraProfileBatchRequest request, CancellationToken ct)
+    {
+        if (request.Profiles is not { Count: > 0 and <= 20 })
+            return Invalid("Cần từ 1 đến 20 cấu hình vật liệu cho một máy.");
+        if (request.Profiles.Any(p => string.IsNullOrWhiteSpace(p.MaterialCode)) ||
+            request.Profiles.Select(p => p.MaterialCode.Trim().ToUpperInvariant()).Distinct().Count() != request.Profiles.Count)
+            return Invalid("Mỗi vật liệu chỉ được khai báo một cấu hình trong yêu cầu.");
+
+        var actor = User.GetCustomerId();
+        if (actor is null) return Unauthorized();
+        var ownsLab = await db.Set<Lab>().AsNoTracking().AnyAsync(l => l.Id == request.LabId &&
+            (l.OwnerUserId == actor.Value || l.Staff.Any(s => s.UserId == actor.Value)), ct);
+        if (!ownsLab) return Forbid();
+        if (request.TargetMachineId.HasValue && !await db.Set<Machine>().AsNoTracking()
+            .AnyAsync(m => m.Id == request.TargetMachineId && m.LabId == request.LabId, ct))
+            return Invalid("Máy được liên kết không thuộc xưởng này.");
+
+        try
+        {
+            // Validate every material before adding anything. SaveChanges commits the entire set atomically.
+            var profiles = request.Profiles.Select(material => CuraProfileImporter.Parse(
+                $"{request.Name} · {material.MaterialCode.Trim().ToUpperInvariant()}", request.Manufacturer,
+                request.MachineModel, material.MaterialCode, request.Version, EngineVersion, request.ExtruderCount,
+                material.SettingsJson, isActive: false, approvalStatus: CuraProfile.StatusPendingReview,
+                submittedByLabId: request.LabId, submittedByUserId: actor.Value,
+                targetMachineId: request.TargetMachineId, submissionNotes: request.SubmissionNotes,
+                sourceFileName: material.SourceFileName)).ToList();
+            var hardware = profiles[0];
+            if (profiles.Any(p => p.NozzleDiameterMm != hardware.NozzleDiameterMm ||
+                p.FilamentDiameterMm != hardware.FilamentDiameterMm || p.MaximumColorSlots != hardware.MaximumColorSlots ||
+                p.WidthMm != hardware.WidthMm || p.DepthMm != hardware.DepthMm || p.HeightMm != hardware.HeightMm ||
+                p.HeatedBed != hardware.HeatedBed))
+                return Invalid("Các cấu hình vật liệu trong cùng bộ profile phải dùng chung thông số phần cứng máy.");
+            foreach (var profile in profiles)
+            {
+                if (await db.Set<CuraProfile>().AsNoTracking().AnyAsync(p =>
+                    p.SubmittedByLabId == request.LabId && p.ApprovalStatus == CuraProfile.StatusPendingReview &&
+                    p.Manufacturer.ToLower() == profile.Manufacturer.ToLower() &&
+                    p.MachineModel.ToLower() == profile.MachineModel.ToLower() && p.MaterialCode == profile.MaterialCode &&
+                    p.Version.ToLower() == profile.Version.ToLower() && p.NozzleDiameterMm == profile.NozzleDiameterMm, ct))
+                    return Invalid($"Đã có yêu cầu {profile.MaterialCode} cùng cấu hình và phiên bản đang chờ duyệt.");
+            }
+            db.Set<CuraProfile>().AddRange(profiles);
+            await db.SaveChangesAsync(ct);
+            await Log("cura_profile.batch_proposed", "CuraProfile", profiles[0].Id,
+                new { request.LabId, request.TargetMachineId, ProfileIds = profiles.Select(p => p.Id),
+                    Materials = profiles.Select(p => p.MaterialCode) }, null, ct);
+            var results = new List<object?>();
+            foreach (var profile in profiles)
+                results.Add(await registryQueries.GetCuraProfileDetailAsync(profile.Id, ct));
+            return Ok(results);
+        }
+        catch (Exception e) when (e is ArgumentException or System.Text.Json.JsonException or InvalidOperationException)
+        { return Invalid(e.Message); }
+    }
+
     [HttpPut("proposals/{id:guid}")]
     [Authorize(Roles = $"{Roles.LabManager},{Roles.LabOperator}")]
     [RequestSizeLimit(3 * 1024 * 1024)]
@@ -293,6 +356,7 @@ public sealed class CuraProfilesController(
 
                 await Log("cura_profile.proposal_approved", "CuraProfile", profile.Id,
                     new { profile.Name, profile.Version, profile.MaterialCode, profile.SubmittedByLabId }, request.Reason, ct);
+                await NotifyLabProfileApproved(profile, ct);
             }
             else
             {
@@ -408,6 +472,47 @@ public sealed class CuraProfilesController(
             reason,
             HttpContext.Connection.RemoteIpAddress?.ToString(),
             HttpContext.TraceIdentifier), ct);
+
+    private async Task NotifyLabProfileApproved(CuraProfile profile, CancellationToken ct)
+    {
+        if (!profile.SubmittedByLabId.HasValue) return;
+
+        var lab = await db.Set<Lab>()
+            .AsNoTracking()
+            .Include(l => l.Staff)
+            .SingleOrDefaultAsync(l => l.Id == profile.SubmittedByLabId.Value, ct);
+        if (lab is null) return;
+
+        var recipients = lab.Staff.Select(member => member.UserId).ToHashSet();
+        if (lab.OwnerUserId.HasValue) recipients.Add(lab.OwnerUserId.Value);
+        if (profile.SubmittedByUserId.HasValue) recipients.Add(profile.SubmittedByUserId.Value);
+        if (recipients.Count == 0) return;
+
+        var machineName = profile.TargetMachineId.HasValue
+            ? await db.Set<Machine>().AsNoTracking()
+                .Where(machine => machine.Id == profile.TargetMachineId.Value)
+                .Select(machine => machine.Name)
+                .SingleOrDefaultAsync(ct)
+            : null;
+        var target = string.IsNullOrWhiteSpace(machineName) ? "máy in phù hợp" : $"máy \"{machineName}\"";
+
+        var notifications = recipients.Select(userId => UserNotification.Create(
+            userId,
+            "Profile máy in đã được duyệt",
+            $"Profile \"{profile.Name}\" ({profile.MaterialCode} v{profile.Version}) đã được Admin duyệt và ghép lại cho {target}. Vui lòng kiểm tra trạng thái máy.",
+            "success",
+            "/lab/machines")).ToList();
+
+        await db.UserNotifications.AddRangeAsync(notifications, ct);
+        await db.SaveChangesAsync(ct);
+
+        if (notificationHub is null) return;
+        foreach (var recipientId in recipients)
+        {
+            await notificationHub.Clients.Group(NotificationHub.UserGroup(recipientId))
+                .SendAsync("NotificationsUpdated", ct);
+        }
+    }
 }
 
 public record ModelPinningRequest(bool Allowed);
@@ -452,3 +557,8 @@ public sealed record ReviewCuraProfileProposalRequest(bool Approve, string? Reas
 public sealed record SetCuraProfileActiveRequest(bool IsActive);
 
 public sealed record ReviewMachineProfileRequest(bool Approve, string? Reason);
+
+public sealed record MaterialProfileInput(string MaterialCode, string SettingsJson, string? SourceFileName = null);
+public sealed record SubmitCuraProfileBatchRequest(Guid LabId, string Name, string Manufacturer,
+    string MachineModel, string Version, int ExtruderCount, List<MaterialProfileInput> Profiles,
+    Guid? TargetMachineId = null, string? SubmissionNotes = null);

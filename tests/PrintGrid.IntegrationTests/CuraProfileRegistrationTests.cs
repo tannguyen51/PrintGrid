@@ -129,4 +129,69 @@ public class CuraProfileRegistrationTests
         reloadedMachine.ProfileStatus.Should().Be("MissingProfile");
         reloadedMachine.CuraProfileIds.Should().BeEmpty();
     }
+
+    [Theory]
+    [InlineData("valid")]
+    [InlineData("invalid_last_material")]
+    [InlineData("duplicate_material")]
+    [InlineData("different_hardware")]
+    [InlineData("other_lab")]
+    public async Task Multi_material_submission_validates_the_whole_set_and_preserves_review_requirements(string scenario)
+    {
+        var configuration = new ConfigurationBuilder().Build();
+        new ServiceCollection().AddApplicationModules(configuration);
+        await using var db = new PrintGridDbContext(new DbContextOptionsBuilder<PrintGridDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var actor = Guid.NewGuid();
+        var lab = Lab.Onboard("Multi material", "HCM", 1, ownerUserId: actor);
+        string[] materials = ["PLA", "PETG", "TPU", "ABS", "ASA", "PVA", "PET"];
+        var machine = Machine.Register(lab.Id, "New printer", "TEST-220", PrintTechnology.Fdm,
+            BuildVolume.Create(220, 220, 250), .1m, .2m, materials);
+        machine.ConfigurePrinter(new PrinterConfiguration("Test Lab", 1, 1, .4m, 1.75m, true, 300, 100, 6000, .08m));
+        lab.AddMachine(machine);
+        db.Add(lab);
+        await db.SaveChangesAsync();
+        var registry = new MachineProfileRegistry(db, configuration);
+        var controller = new CuraProfilesController(db, registry, Substitute.For<ISchedulingRegistryQueryService>(),
+            configuration, Substitute.For<IAuditLogWriter>())
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext {
+                User = new ClaimsPrincipal(new ClaimsIdentity([
+                    new Claim(ClaimTypes.NameIdentifier, (scenario == "other_lab" ? Guid.NewGuid() : actor).ToString())
+                ], "TestLab"))
+            } }
+        };
+        var inputs = materials.Select(m => new MaterialProfileInput(m, Settings)).ToList();
+        if (scenario == "invalid_last_material") inputs[^1] = new("PET", "{}");
+        if (scenario == "duplicate_material") inputs[^1] = new(" pla ", Settings);
+        if (scenario == "different_hardware") inputs[^1] = new("PET", Settings.Replace("\"machine_width\":220", "\"machine_width\":230"));
+
+        var result = await controller.ProposeBatch(new SubmitCuraProfileBatchRequest(lab.Id, "New printer profiles",
+            "Test Lab", "TEST-220", "1.0", 1, inputs, machine.Id), CancellationToken.None);
+
+        if (scenario != "valid")
+        {
+            if (scenario == "other_lab") result.Should().BeOfType<ForbidResult>();
+            else result.Should().BeOfType<BadRequestObjectResult>();
+            (await db.Set<CuraProfile>().CountAsync()).Should().Be(0);
+            return;
+        }
+
+        result.Should().BeOfType<OkObjectResult>();
+        var profiles = await db.Set<CuraProfile>().ToListAsync();
+        profiles.Select(p => p.MaterialCode).Should().BeEquivalentTo(materials);
+        profiles.Should().OnlyContain(p => p.TargetMachineId == machine.Id &&
+            p.SubmittedByLabId == lab.Id && !p.IsActive && p.ApprovalStatus == CuraProfile.StatusPendingReview);
+        await registry.MatchAsync(machine, CancellationToken.None);
+        machine.CuraProfileIds.Should().BeEmpty();
+        foreach (var profile in profiles) profile.ApproveProposal(Guid.NewGuid());
+        await db.SaveChangesAsync();
+        await registry.MatchAsync(machine, CancellationToken.None);
+        machine.CuraProfileIds.Should().HaveCount(7);
+        machine.ProfileStatus.Should().Be("PendingReview");
+        machine.ReviewProfile(true, Guid.NewGuid(), null);
+        await db.SaveChangesAsync();
+        foreach (var material in materials)
+            (await registry.ResolveAsync(machine.Id, material, CancellationToken.None)).Should().NotBeNull();
+    }
 }

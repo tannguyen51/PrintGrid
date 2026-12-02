@@ -44,7 +44,6 @@ import { PageBackButton } from '../../shared/components/PageBackButton'
 import { ServerPaginationBar } from '../../shared/components/ServerPaginationBar'
 import { getApiErrorMessage } from '../../shared/api/apiError'
 import {
-  ApprovedProfilePresetField,
   defaultPrinterConfiguration,
   PrinterConfigurationFields,
   ProfilePresetField,
@@ -55,7 +54,9 @@ import {
   useMyCuraProfileProposals,
   useResubmitCuraProfileProposal,
   useSubmitCuraProfileProposal,
+  useSubmitCuraProfileBatch,
 } from './curaProfileApi'
+import MaterialProfilesEditor, { materialCodes, prepareMaterialProfiles, type MaterialProfileDraft } from './MaterialProfilesEditor'
 import { buildSampleResolvedCuraProfileJson } from './curaProfileTemplate'
 import { applyResolvedProfileToPrinter, parseResolvedProfileJson } from './resolvedProfileJson'
 import {
@@ -152,6 +153,8 @@ export default function LabMachinesPage() {
   const scheduleMaintenance = useScheduleMachineMaintenance()
   const syncProfiles = useSyncMachineProfiles()
   const submitProposal = useSubmitCuraProfileProposal()
+  const submitBatch = useSubmitCuraProfileBatch()
+  const [inlineMaterialProfiles, setInlineMaterialProfiles] = useState<Record<string, MaterialProfileDraft>>({})
   const resubmitProposal = useResubmitCuraProfileProposal()
 
   const [bannerError, setBannerError] = useState<string | null>(null)
@@ -179,6 +182,7 @@ export default function LabMachinesPage() {
   const [proposalDialogOpen, setProposalDialogOpen] = useState(false)
   const [editingProposalId, setEditingProposalId] = useState<string | null>(null)
   const [proposalForm, setProposalForm] = useState(emptyProposalForm)
+  const [proposalMaterialProfiles, setProposalMaterialProfiles] = useState<Record<string, MaterialProfileDraft>>({})
   const [proposalError, setProposalError] = useState<string | null>(null)
   const proposalDetail = useCuraProfileProposalDetail(editingProposalId)
 
@@ -229,6 +233,7 @@ export default function LabMachinesPage() {
   const [maintError, setMaintError] = useState<string | null>(null)
 
   function openAddDialog() {
+    setInlineMaterialProfiles({})
     setEditingMachine(null)
     setMachineForm(emptyMachineForm)
     setProfileMode('existing')
@@ -247,6 +252,7 @@ export default function LabMachinesPage() {
   }
 
   function openEditDialog(m: Machine) {
+    setInlineMaterialProfiles({})
     setEditingMachine(m)
     const cfg = { ...defaultPrinterConfiguration, ...(m.printerConfiguration ?? {}) }
     setMachineForm({
@@ -382,6 +388,7 @@ export default function LabMachinesPage() {
   }
 
   function openNewProposalDialog(machine?: Machine) {
+    setProposalMaterialProfiles({})
     setEditingProposalId(null)
     const mat = machine?.supportedMaterials?.[0] ?? 'PLA'
     const cfg = machine?.printerConfiguration
@@ -400,10 +407,10 @@ export default function LabMachinesPage() {
         })
       : ''
     setProposalForm({
-      name: machine ? `${machine.model} ${mat} Standard` : '',
+      name: machine ? `${machine.model} Profile` : '',
       manufacturer: cfg?.manufacturer ?? '',
       machineModel: machine?.model ?? '',
-      materialCode: mat,
+      materialCode: machine?.supportedMaterials.join(', ') || mat,
       version: '1.0',
       extruderCount: cfg?.extruderCount ?? 1,
       targetMachineId: machine?.id ?? '',
@@ -416,6 +423,7 @@ export default function LabMachinesPage() {
   }
 
   function openResubmitProposalDialog(item: CuraProfileListItem) {
+    setProposalMaterialProfiles({})
     setEditingProposalId(item.id)
     setProposalForm({
       name: item.name,
@@ -436,6 +444,23 @@ export default function LabMachinesPage() {
   async function handleSaveProposalDialog() {
     if (!myLab) return
     setProposalError(null)
+    const materials = materialCodes(proposalForm.materialCode)
+    if (!editingProposalId && materials.length > 1) {
+      try {
+        await submitBatch.mutateAsync({
+          labId: myLab.id, name: proposalForm.name.trim(), manufacturer: proposalForm.manufacturer.trim(),
+          machineModel: proposalForm.machineModel.trim(), version: proposalForm.version.trim(),
+          extruderCount: Number(proposalForm.extruderCount), targetMachineId: proposalForm.targetMachineId || null,
+          submissionNotes: proposalForm.submissionNotes.trim() || null,
+          profiles: prepareMaterialProfiles(materials, proposalMaterialProfiles),
+        })
+        setBannerSuccess(`Đã gửi bộ profile cho ${materials.length} vật liệu của máy ${proposalForm.machineModel} chờ Admin duyệt.`)
+        setProposalDialogOpen(false)
+      } catch (err) {
+        setProposalError(getApiErrorMessage(err, err instanceof Error ? err.message : 'Không thể gửi bộ profile.'))
+      }
+      return
+    }
     try {
       JSON.parse(proposalForm.settingsJson)
     } catch {
@@ -523,7 +548,17 @@ export default function LabMachinesPage() {
     const shouldSendProposal =
       machineForm.technology === 0 && profileMode === 'request_new' && includeProfileProposal
 
-    if (shouldSendProposal) {
+    const batchMaterials = materialCodes(machineForm.materials)
+    if (shouldSendProposal && batchMaterials.length > 1) {
+      try {
+        if (!inlineProposal.name.trim() || !inlineProposal.version.trim()) throw new Error('Vui lòng nhập tên profile và phiên bản.')
+        prepareMaterialProfiles(batchMaterials, inlineMaterialProfiles)
+      } catch (err) {
+        setFormError(err instanceof Error ? err.message : 'Cấu hình vật liệu chưa hợp lệ.')
+        return
+      }
+    }
+    if (shouldSendProposal && batchMaterials.length <= 1) {
       if (!inlineProposal.name.trim() || !inlineProposal.version.trim() || !inlineProposal.materialCode.trim()) {
         setFormError('Vui lòng điền tên profile, phiên bản và mã vật liệu cho yêu cầu profile mới.')
         return
@@ -582,7 +617,7 @@ export default function LabMachinesPage() {
 
     if (shouldSendProposal) {
       try {
-        const proposal = await submitProposal.mutateAsync({
+        const common = {
           labId: myLab.id,
           name: inlineProposal.name.trim(),
           manufacturer: machineForm.printerConfiguration.manufacturer.trim(),
@@ -594,9 +629,12 @@ export default function LabMachinesPage() {
           targetMachineId: savedMachine.id,
           submissionNotes: inlineProposal.submissionNotes.trim() || null,
           sourceFileName: inlineProposal.sourceFileName.trim() || null,
-        })
+        }
+        const proposal = batchMaterials.length > 1
+          ? (await submitBatch.mutateAsync({ ...common, profiles: prepareMaterialProfiles(batchMaterials, inlineMaterialProfiles) }))[0]
+          : await submitProposal.mutateAsync(common)
         setBannerSuccess(
-          `Đã lưu máy "${savedMachine.name}" (${PROFILE_STATUS_LABELS[savedMachine.profileStatus] ?? savedMachine.profileStatus}) và gửi yêu cầu profile "${proposal.name}" chờ Admin duyệt.`,
+          `Đã lưu máy "${savedMachine.name}" và gửi ${batchMaterials.length > 1 ? `cấu hình cho ${batchMaterials.length} vật liệu` : `profile "${proposal.name}"`} chờ Admin duyệt.`,
         )
       } catch (err) {
         setFormError(
@@ -1066,7 +1104,7 @@ export default function LabMachinesPage() {
                 </FormControl>
                 <TextField
                   size="small"
-                  label="Vật liệu"
+                  label={editingProposalId ? 'Vật liệu' : 'Vật liệu (phân cách bằng dấu phẩy)'}
                   placeholder="PLA, PETG…"
                   value={proposalFilters.material ?? ''}
                   onChange={(e) => setProposalFilters((prev) => ({ ...prev, material: e.target.value, page: 1 }))}
@@ -1240,14 +1278,12 @@ export default function LabMachinesPage() {
 
                   {profileMode === 'existing' ? (
                     <Stack spacing={1.5}>
-                      <ApprovedProfilePresetField
-                        profileId={selectedApprovedProfileId}
-                        onSelect={applyApprovedProfile}
-                        onClear={() => setSelectedApprovedProfileId('')}
-                      />
                       <ProfilePresetField
+                        approvedProfileId={selectedApprovedProfileId}
+                        onSelectApproved={applyApprovedProfile}
                         definitionId={machineForm.printerConfiguration.curaDefinitionId}
-                        onClear={() =>
+                        onClear={() => {
+                          setSelectedApprovedProfileId('')
                           setMachineForm((f) => ({
                             ...f,
                             printerConfiguration: {
@@ -1258,7 +1294,7 @@ export default function LabMachinesPage() {
                               curaQualityId: '',
                             },
                           }))
-                        }
+                        }}
                         onSelect={(p) => {
                           setSelectedApprovedProfileId('')
                           setMachineForm((f) => ({
@@ -1455,7 +1491,7 @@ export default function LabMachinesPage() {
                           onChange={(e) => setInlineProposal((p) => ({ ...p, version: e.target.value }))}
                         />
                       </Grid>
-                      <Grid size={{ xs: 6, sm: 4 }}>
+                      {materialCodes(machineForm.materials).length <= 1 && <Grid size={{ xs: 6, sm: 4 }}>
                         <TextField
                           fullWidth
                           required
@@ -1463,7 +1499,7 @@ export default function LabMachinesPage() {
                           value={inlineProposal.materialCode}
                           onChange={(e) => setInlineProposal((p) => ({ ...p, materialCode: e.target.value }))}
                         />
-                      </Grid>
+                      </Grid>}
                       <Grid size={{ xs: 12 }}>
                         <TextField
                           fullWidth
@@ -1472,7 +1508,7 @@ export default function LabMachinesPage() {
                           onChange={(e) => setInlineProposal((p) => ({ ...p, submissionNotes: e.target.value }))}
                         />
                       </Grid>
-                      <Grid size={{ xs: 12, sm: 6 }}>
+                      {materialCodes(machineForm.materials).length <= 1 && <Grid size={{ xs: 12, sm: 6 }}>
                         <Button component="label" variant="outlined" fullWidth startIcon={<UploadFileRounded />}>
                           {inlineProposal.sourceFileName || 'Chọn file resolved JSON (.json)'}
                           <input
@@ -1495,8 +1531,8 @@ export default function LabMachinesPage() {
                             }}
                           />
                         </Button>
-                      </Grid>
-                      <Grid size={{ xs: 12, sm: 6 }}>
+                      </Grid>}
+                      {materialCodes(machineForm.materials).length <= 1 && <Grid size={{ xs: 12, sm: 6 }}>
                         <Button
                           variant="outlined"
                           color="secondary"
@@ -1506,8 +1542,8 @@ export default function LabMachinesPage() {
                         >
                           Tạo khung JSON mẫu từ thông số máy
                         </Button>
-                      </Grid>
-                      <Grid size={{ xs: 12 }}>
+                      </Grid>}
+                      {materialCodes(machineForm.materials).length <= 1 ? <Grid size={{ xs: 12 }}>
                         <TextField
                           fullWidth
                           required
@@ -1518,7 +1554,18 @@ export default function LabMachinesPage() {
                           value={inlineProposal.settingsJson}
                           onChange={(e) => setInlineProposal((p) => ({ ...p, settingsJson: e.target.value }))}
                         />
-                      </Grid>
+                      </Grid> : <Grid size={{ xs: 12 }}>
+                        <MaterialProfilesEditor materials={materialCodes(machineForm.materials)} value={inlineMaterialProfiles}
+                          onChange={setInlineMaterialProfiles} createSample={(materialCode) => buildSampleResolvedCuraProfileJson({
+                            machineName: `${machineForm.printerConfiguration.manufacturer} ${machineForm.model}`,
+                            widthMm: Number(machineForm.buildWidthMm), depthMm: Number(machineForm.buildDepthMm), heightMm: Number(machineForm.buildHeightMm),
+                            nozzleDiameterMm: machineForm.printerConfiguration.nozzleDiameterMm,
+                            filamentDiameterMm: machineForm.printerConfiguration.filamentDiameterMm,
+                            heatedBed: machineForm.printerConfiguration.heatedBed,
+                            extruderCount: machineForm.printerConfiguration.extruderCount,
+                            maximumColorSlots: machineForm.printerConfiguration.maximumColorSlots, materialCode,
+                          })} />
+                      </Grid>}
                     </Grid>
                   )}
                 </Stack>
@@ -1537,13 +1584,14 @@ export default function LabMachinesPage() {
               addMachine.isPending ||
               updateMachine.isPending ||
               submitProposal.isPending ||
+              submitBatch.isPending ||
               !machineForm.name?.trim() ||
               !machineForm.model?.trim() ||
               !machineForm.printerConfiguration.manufacturer?.trim() ||
               !machineForm.materials?.trim()
             }
           >
-            {addMachine.isPending || updateMachine.isPending || submitProposal.isPending
+            {addMachine.isPending || updateMachine.isPending || submitProposal.isPending || submitBatch.isPending
               ? 'Đang xử lý…'
               : editingMachine
                 ? 'Lưu thay đổi'
@@ -1599,12 +1647,15 @@ export default function LabMachinesPage() {
                     onChange={(e) => {
                       const machineId = e.target.value
                       const selectedMachine = myLab?.machines.find((x) => x.id === machineId)
+                      setProposalMaterialProfiles({})
                       setProposalForm((f) => ({
                         ...f,
                         targetMachineId: machineId,
                         manufacturer: selectedMachine?.printerConfiguration?.manufacturer ?? f.manufacturer,
                         machineModel: selectedMachine?.model ?? f.machineModel,
                         extruderCount: selectedMachine?.printerConfiguration?.extruderCount ?? f.extruderCount,
+                        materialCode: !editingProposalId && selectedMachine
+                          ? selectedMachine.supportedMaterials.join(', ') : f.materialCode,
                       }))
                     }}
                   >
@@ -1672,6 +1723,21 @@ export default function LabMachinesPage() {
                   onChange={(e) => setProposalForm((f) => ({ ...f, submissionNotes: e.target.value }))}
                 />
               </Grid>
+              {!editingProposalId && materialCodes(proposalForm.materialCode).length > 1 ? <Grid size={{ xs: 12 }}>
+                <MaterialProfilesEditor materials={materialCodes(proposalForm.materialCode)} value={proposalMaterialProfiles}
+                  onChange={setProposalMaterialProfiles} createSample={(materialCode) => {
+                    const machine = myLab?.machines.find((m) => m.id === proposalForm.targetMachineId)
+                    return buildSampleResolvedCuraProfileJson({
+                      machineName: `${proposalForm.manufacturer} ${proposalForm.machineModel}`,
+                      widthMm: machine?.buildWidthMm ?? 220, depthMm: machine?.buildDepthMm ?? 220, heightMm: machine?.buildHeightMm ?? 250,
+                      nozzleDiameterMm: machine?.printerConfiguration?.nozzleDiameterMm ?? 0.4,
+                      filamentDiameterMm: machine?.printerConfiguration?.filamentDiameterMm ?? 1.75,
+                      heatedBed: machine?.printerConfiguration?.heatedBed ?? true,
+                      extruderCount: Number(proposalForm.extruderCount),
+                      maximumColorSlots: machine?.printerConfiguration?.maximumColorSlots ?? Number(proposalForm.extruderCount), materialCode,
+                    })
+                  }} />
+              </Grid> : <>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <Button component="label" variant="outlined" fullWidth startIcon={<UploadFileRounded />}>
                   {proposalForm.sourceFileName || 'Chọn file resolved JSON (.json)'}
@@ -1744,6 +1810,7 @@ export default function LabMachinesPage() {
                   onChange={(e) => setProposalForm((f) => ({ ...f, settingsJson: e.target.value }))}
                 />
               </Grid>
+              </>}
             </Grid>
           </Stack>
         </DialogContent>
@@ -1762,16 +1829,17 @@ export default function LabMachinesPage() {
             disabled={
               submitProposal.isPending ||
               resubmitProposal.isPending ||
+              submitBatch.isPending ||
               !proposalForm.name.trim() ||
               !proposalForm.manufacturer.trim() ||
               !proposalForm.machineModel.trim() ||
               !proposalForm.materialCode.trim() ||
               !proposalForm.version.trim() ||
-              !proposalForm.settingsJson.trim()
+              ((Boolean(editingProposalId) || materialCodes(proposalForm.materialCode).length <= 1) && !proposalForm.settingsJson.trim())
             }
             onClick={() => void handleSaveProposalDialog()}
           >
-            {submitProposal.isPending || resubmitProposal.isPending
+            {submitProposal.isPending || resubmitProposal.isPending || submitBatch.isPending
               ? 'Đang gửi…'
               : editingProposalId
                 ? 'Gửi lại cho Admin duyệt'

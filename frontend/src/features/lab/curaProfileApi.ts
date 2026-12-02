@@ -128,6 +128,16 @@ export function useSubmitCuraProfileProposal() {
   })
 }
 
+export function useSubmitCuraProfileBatch() {
+  const invalidate = useInvalidateProfileQueries()
+  return useMutation({
+    mutationFn: (input: Omit<SubmitProfileProposalInput, 'materialCode' | 'settingsJson' | 'sourceFileName'> & {
+      profiles: { materialCode: string; settingsJson: string; sourceFileName?: string }[]
+    }) => apiClient.post<CuraProfileDetail[]>('/cura-profiles/proposals/batch', input).then((r) => r.data),
+    onSuccess: invalidate,
+  })
+}
+
 export function useResubmitCuraProfileProposal() {
   const invalidate = useInvalidateProfileQueries()
   return useMutation({

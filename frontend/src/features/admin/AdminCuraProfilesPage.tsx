@@ -226,7 +226,7 @@ export default function AdminCuraProfilesPage() {
       })
       setMessage(
         approve
-          ? `Đã duyệt profile "${result.name}". Các máy khớp cấu hình đã được đối chiếu sang trạng thái Chờ duyệt máy (vẫn cần duyệt máy riêng ở tab "Duyệt máy sử dụng profile").`
+          ? `Đã duyệt và thêm profile "${result.name}" (${result.materialCode}) vào thư viện hệ thống. Các máy khớp cấu hình đã được đối chiếu lại. Máy chỉ chuyển sang Chờ duyệt máy khi có đủ profile cho tất cả vật liệu đã khai báo; hãy kiểm tra vật liệu còn thiếu ở tab "Duyệt máy sử dụng profile".`
           : `Đã từ chối yêu cầu profile "${result.name}" kèm lý do để xưởng chỉnh sửa và gửi lại.`,
       )
     } catch (e) {
@@ -990,6 +990,20 @@ export default function AdminCuraProfilesPage() {
                           ? m.curaProfileIds.join(', ')
                           : 'Chưa có'}
                     </Typography>
+
+                    {m.profileStatus === 'MissingProfile' && m.printerConfiguration && (
+                      <Alert severity="warning">
+                        {m.matchedProfiles.some((p) => p.isActive && p.approvalStatus === 'Approved')
+                          ? 'Profile đã duyệt đã có trong hệ thống và được gắn vào máy. '
+                          : ''}
+                        Chưa có profile đã duyệt phù hợp cho vật liệu:{' '}
+                        {m.supportedMaterials.filter((material) => !m.matchedProfiles.some((p) =>
+                          p.isActive && p.approvalStatus === 'Approved' &&
+                          p.materialCode.toUpperCase() === material.toUpperCase(),
+                        )).join(', ') || 'chưa khai báo vật liệu'}.
+                        {' '}Cần bổ sung profile phù hợp cho các vật liệu còn thiếu, hoặc nhờ xưởng sửa danh sách vật liệu của máy để chỉ giữ những vật liệu đã có profile trước khi duyệt máy.
+                      </Alert>
+                    )}
 
                     {m.profileReviewReason && <Alert severity="warning">{m.profileReviewReason}</Alert>}
                     {!m.printerConfiguration && (

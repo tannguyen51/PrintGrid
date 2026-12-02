@@ -290,40 +290,61 @@ export function ApprovedProfilePresetField({
 
 export function ProfilePresetField({
   definitionId,
+  approvedProfileId,
+  onSelectApproved,
   onSelect,
   onClear,
   required = false,
 }: {
   definitionId?: string
+  approvedProfileId?: string
+  onSelectApproved: (profile: CuraProfileSummary) => void
   onSelect: (machine: CuraMachineDefinition) => void
   onClear?: () => void
   required?: boolean
 }) {
+  const profiles = useCuraProfiles()
   const machines = useQuery({
     queryKey: ['cura-library-machines'],
     queryFn: () => apiClient.get<CuraMachineDefinition[]>('/cura-library/machines').then((r) => r.data),
   })
-  const selected = machines.data?.find((x) => x.id === definitionId) ?? null
+  type Option = { source: 'approved'; profile: CuraProfileSummary } | { source: 'cura'; machine: CuraMachineDefinition }
+  const options: Option[] = [
+    ...(profiles.data ?? []).map((profile): Option => ({ source: 'approved', profile })),
+    ...(machines.data ?? []).map((machine): Option => ({ source: 'cura', machine })),
+  ]
+  const selected = options.find((option) => option.source === 'approved'
+    ? option.profile.id === approvedProfileId
+    : !approvedProfileId && option.machine.id === definitionId) ?? null
+  const optionKey = (option: Option) => option.source === 'approved'
+    ? `approved:${option.profile.id}` : `cura:${option.machine.id}`
   return (
     <Autocomplete
-      options={machines.data ?? []}
+      options={options}
       value={selected}
-      loading={machines.isLoading}
-      groupBy={(x) => x.manufacturer}
-      getOptionKey={(x) => x.id}
-      getOptionLabel={(x) => `${x.manufacturer} · ${x.name}`}
-      isOptionEqualToValue={(option, value) => option.id === value.id}
-      onChange={(_, value) => (value ? onSelect(value) : onClear?.())}
+      loading={machines.isLoading || profiles.isLoading}
+      groupBy={(option) => option.source === 'approved' ? 'Profile đã được Admin duyệt trong hệ thống' : 'Model từ thư viện Cura'}
+      getOptionKey={optionKey}
+      getOptionLabel={(option) => option.source === 'approved'
+        ? `${option.profile.manufacturer} · ${option.profile.machineModel} · ${option.profile.materialCode} · ${option.profile.nozzleDiameterMm} mm · ${option.profile.name} (v${option.profile.version})`
+        : `${option.machine.manufacturer} · ${option.machine.name}`}
+      isOptionEqualToValue={(option, value) => optionKey(option) === optionKey(value)}
+      onChange={(_, value) => {
+        if (!value) onClear?.()
+        else if (value.source === 'approved') onSelectApproved(value.profile)
+        else onSelect(value.machine)
+      }}
+      noOptionsText="Chưa có profile hoặc model phù hợp"
       renderInput={(params) => (
         <TextField
           {...params}
-          label="Hoặc chọn model từ thư viện Cura 5.11.0 (tùy chọn)"
+          label="Chọn profile Cura có sẵn trong hệ thống"
           required={required}
-          error={machines.isError}
+          error={profiles.isError || machines.isError}
           helperText={
-            machines.isError
-              ? 'Không tải được danh mục Cura.'
-              : 'Nếu dùng máy tiêu chuẩn của Cura, hệ thống có thể tự đồng bộ profile cho máy.'
+            profiles.isError || machines.isError
+              ? 'Một nguồn profile chưa tải được. Vui lòng thử lại.'
+              : 'Gồm profile lab gửi đã được Admin duyệt, kể cả máy ngoài danh mục Cura, và model có sẵn từ Cura.'
           }
           slotProps={{
             input: {
