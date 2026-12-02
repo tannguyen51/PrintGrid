@@ -64,7 +64,6 @@ export function QuotePriceDetails({ quote, collapsibleDetails = false, unitQuote
           {calculation ? <>
             <Row label="Kích thước sau điều chỉnh" value={`${fmt(calculation.widthMm)} × ${fmt(calculation.depthMm)} × ${fmt(calculation.heightMm)} mm`} />
             <Row label="Thời gian in cả đơn (ước tính)" value={`${fmt(calculation.printMinutes / 60)} giờ`} />
-            {!!calculation.toolChangeCount && <Row label="Số lần đổi màu" value={fmt(calculation.toolChangeCount)} />}
             {(calculation.sourcePlateCount ?? 1) > 1 && <Row label="Số bàn in trong file" value={fmt(calculation.sourcePlateCount!)} />}
             {calculation.colors.map(color => <Row key={color.colorCode}
               label={color.pricePerKg != null ? `${colorLabel(color.colorCode)}: ${fmt(color.grams)} g × ${fmt(color.pricePerKg)} đ/kg` : `Vật liệu ${colorLabel(color.colorCode)}`}
