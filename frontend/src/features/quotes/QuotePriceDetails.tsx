@@ -30,7 +30,7 @@ export function QuotePriceDetails({ quote, collapsibleDetails = false, unitQuote
 
   const summary = <Box sx={{ bgcolor: 'rgba(111,85,255,0.06)', borderRadius: 2.5, p: 2 }}>
     <Stack spacing={.75}>
-      <Typography variant="body2" color="text.secondary">Giá in phương án đang chọn</Typography>
+      <Typography variant="body2" color="text.secondary">Tổng giá in</Typography>
       <Typography component="p" sx={{ fontWeight: 800, fontSize: { xs: '1.9rem', sm: '2.25rem' }, lineHeight: 1.2, letterSpacing: '-0.035em', overflowWrap: 'anywhere' }}>
         {fmt(quote.totalPrice)} <Typography component="span" sx={{ fontSize: '1rem', fontWeight: 650, letterSpacing: 0 }}>{quote.currency}</Typography>
       </Typography>
@@ -102,19 +102,14 @@ export function QuotePriceDetails({ quote, collapsibleDetails = false, unitQuote
     <Typography variant="body2" fontWeight={750} mb={1}>So sánh phương án in</Typography>
     <TableContainer role={onOptionChange && hasAlternative ? 'radiogroup' : undefined}
       aria-label={onOptionChange && hasAlternative ? 'Phương án đặt in' : undefined}>
-      <Table size="small" aria-label="So sánh báo giá theo model máy" sx={{ minWidth: editable ? { xs: 0, sm: 490 } : undefined,
-      '& .MuiTableCell-root': { px: { xs: .75, sm: 1.5 }, whiteSpace: 'normal', overflowWrap: 'anywhere' },
-      ...(editable ? {
-        display: { xs: 'block', sm: 'table' },
-        '& .MuiTableBody-root': { display: { xs: 'block', sm: 'table-row-group' } },
-        '& .MuiTableBody-root .MuiTableRow-root': { display: { xs: 'grid', sm: 'table-row' }, gridTemplateColumns: 'minmax(0, 1fr) auto', p: { xs: 1.25, sm: 0 } },
-        '& .MuiTableBody-root .MuiTableCell-root': { borderBottom: { xs: 0, sm: '1px solid' }, borderColor: 'divider', py: { xs: .5, sm: 1 } },
-        '& .MuiTableBody-root .MuiTableCell-root:first-of-type': { gridColumn: '1 / -1' },
-        '& .MuiTableBody-root .MuiTableCell-root:nth-of-type(2)': { gridColumn: 1, gridRow: 2, textAlign: { xs: 'left', sm: 'right' } },
-        '& .MuiTableBody-root .MuiTableCell-root:nth-of-type(3)': { gridColumn: 1, gridRow: 3 },
-        '& .MuiTableBody-root .MuiTableCell-root:nth-of-type(4)': { gridColumn: 2, gridRow: '2 / 4', alignSelf: 'center' },
-      } : {}) }}>
-      <TableHead sx={{ display: editable ? { xs: 'none', sm: 'table-header-group' } : undefined }}><TableRow><TableCell>Phương án</TableCell><TableCell align="right">Giá in</TableCell><TableCell>Dự kiến tại Hub</TableCell>{showQuantity && <TableCell align="center">Số lượng</TableCell>}</TableRow></TableHead>
+      <Table size="small" aria-label="So sánh báo giá theo model máy" sx={{ tableLayout: 'fixed', minWidth: showQuantity ? 520 : undefined,
+      '& .MuiTableCell-root': { px: { xs: .75, sm: 1.5 }, whiteSpace: 'normal', overflowWrap: 'anywhere' } }}>
+      <TableHead><TableRow>
+        <TableCell sx={{ width: showQuantity ? '32%' : '40%' }}>Phương án</TableCell>
+        <TableCell align="right" sx={{ width: showQuantity ? '20%' : '30%' }}>Giá in</TableCell>
+        <TableCell sx={{ width: showQuantity ? '24%' : '30%' }}>Dự kiến tại Hub</TableCell>
+        {showQuantity && <TableCell align="center" sx={{ width: '24%' }}>Số lượng</TableCell>}
+      </TableRow></TableHead>
       <TableBody>{options.map(pinned => {
         const selected = pinned === !!quote.isPinnedModelQuote
         const quantity = pinned ? quantities.pinned : quantities.automatic
@@ -129,16 +124,15 @@ export function QuotePriceDetails({ quote, collapsibleDetails = false, unitQuote
           : quantity === 1 ? pinned ? comparisonSource.estimatedHubReadyDate : comparisonSource.unpinnedDeliveryDay : null
         const dateLabel = selected ? hubDateLabel : date ? new Date(`${date.split('T')[0]}T00:00:00`).toLocaleDateString('vi-VN') : onOptionChange ? 'Chọn để kiểm tra lịch' : 'Chưa có dự kiến'
         const label = pinned ? 'Model đã chỉ định' : 'Hệ thống tự chọn máy'
-        const optionLabel = <Box><Typography component="span" variant="body2">{label}</Typography>
-          {selected && <Typography variant="caption" display="block" color="primary.main">Đang chọn</Typography>}</Box>
+        const optionLabel = <Typography component="span" variant="body2">{label}{selected ? ' · Đang chọn' : ''}</Typography>
         return <TableRow key={String(pinned)} selected={selected}>
           <TableCell>{onOptionChange && hasAlternative ? <FormControlLabel sx={{ m: 0, alignItems: 'center' }}
             control={<Radio name={`print-option-${quote.id}`} checked={selected} value={String(pinned)}
               onChange={() => onOptionChange(pinned)} slotProps={{ input: { 'aria-label': `Đặt in: ${label}` } }} />}
             label={optionLabel} /> : optionLabel}</TableCell>
-          <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>{editable && <Typography variant="caption" color="text.secondary" display={{ xs: 'block', sm: 'none' }}>Giá in</Typography>}{fmt(price)} đ</TableCell>
-          <TableCell>{editable && <Typography variant="caption" color="text.secondary" display={{ xs: 'block', sm: 'none' }}>Dự kiến tại Hub</Typography>}{dateLabel}</TableCell>
-          {editable && <TableCell><Typography variant="caption" color="text.secondary" textAlign="center" display={{ xs: 'block', sm: 'none' }}>Số lượng</Typography><Stack direction="row" alignItems="center" justifyContent="center">
+          <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>{fmt(price)} đ</TableCell>
+          <TableCell>{dateLabel}</TableCell>
+          {editable && <TableCell><Stack direction="row" alignItems="center" justifyContent="center">
             <IconButton size="small" aria-label={`Giảm số lượng · ${label}`} disabled={quantity <= 1} onClick={() => onQuantityChange!(quantity - 1, pinned)}><RemoveRounded fontSize="small" /></IconButton>
             <TextField size="small" type="number" value={quantity} sx={{ width: 56, '& input': { px: .5, textAlign: 'center', MozAppearance: 'textfield', '&::-webkit-inner-spin-button, &::-webkit-outer-spin-button': { WebkitAppearance: 'none', m: 0 } } }}
               slotProps={{ htmlInput: { min: 1, max: 100, 'aria-label': `Số lượng · ${label}` } }}

@@ -31,21 +31,13 @@ export default function MachinePinningSelector(props: Props) {
     || !!props.pinnedModelId && selectedValid && !checking && !options.isError)
   useEffect(() => { onValidityChange(valid) }, [valid, onValidityChange])
   const surchargePercent = ((options.data?.pinSurchargeCoefficient ?? 1) - 1) * 100
-  const requirements = [
-    `ít nhất ${Math.max(props.colorCodes.length, props.constraints.maxColors ?? 0)} màu`,
-    props.constraints.nozzleDiameterMm != null ? `đầu phun đúng ${props.constraints.nozzleDiameterMm} mm` : null,
-    `sai số tối đa ±${Math.min(0.2, maxToleranceMm ?? 0.2)} mm`,
-    `in được lớp ${Math.min(props.layerHeightMm, minLayerHeightMm ?? props.layerHeightMm)} mm hoặc mỏng hơn`,
-    props.constraints.enclosedChamber ? 'có buồng kín' : null,
-  ].filter(Boolean).join('; ')
   return <Stack spacing={1.5}>
     {checking && <Typography role="status" variant="body2">Đang kiểm tra máy phù hợp với cấu hình…</Typography>}
     {constraintsValid && options.isError && <Alert severity="error" action={<Button onClick={() => void options.refetch()}>Thử lại</Button>}>
       Không kiểm tra được máy phù hợp. Vui lòng thử lại trước khi lấy báo giá.
     </Alert>}
     {constraintsValid && !checking && !options.isError && options.data?.matchingMachineCount === 0 && <Alert severity="warning">
-      Chưa có máy đã được duyệt đáp ứng đồng thời cấu hình đang chọn.
-      <Typography variant="body2" sx={{ mt: 0.5 }}>Điều kiện: {requirements}. Máy còn phải đủ khổ in và có vật liệu đúng màu trong kho. Hãy điều chỉnh yêu cầu hoặc liên hệ PrintGrid để được hỗ trợ.</Typography>
+      Chưa có máy đã được duyệt đáp ứng {props.colorCodes.length} màu và cấu hình đang chọn. Hãy đổi lựa chọn màu, kích thước hoặc yêu cầu in; bạn cũng có thể liên hệ PrintGrid để được hỗ trợ.
     </Alert>}
     <Accordion expanded={expanded} onChange={(_, value) => setExpanded(value)} disableGutters elevation={0}
     sx={{ border: '1px solid', borderColor: 'divider', borderRadius: '12px !important', '&::before': { display: 'none' } }}>
@@ -53,7 +45,7 @@ export default function MachinePinningSelector(props: Props) {
       <Typography fontWeight={700}>Yêu cầu in nâng cao</Typography>
     </AccordionSummary>
     <AccordionDetails><Stack spacing={2.5}>
-      <TechConstraintsSelector value={props.constraints} onValueChange={props.onConstraintsChange} colorCount={props.colorCodes.length} />
+      <TechConstraintsSelector value={props.constraints} onValueChange={props.onConstraintsChange} />
       {!constraintsValid && <Alert severity="error">Sai số phải lớn hơn 0 và không quá 10 mm; chiều cao lớp phải lớn hơn 0 và không quá 1 mm.</Alert>}
       {constraintsValid && !checking && !options.isError && options.data && options.data.matchingMachineCount > 0 && options.data.matchingMachineCount < 3 && <Alert severity="warning">
         Chỉ có {options.data.matchingMachineCount} máy phù hợp. Thời gian chờ có thể dài; bạn có thể nới yêu cầu kỹ thuật.
