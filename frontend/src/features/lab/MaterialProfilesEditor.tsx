@@ -1,8 +1,9 @@
-import { Alert, Button, Stack, TextField, Typography, ToggleButton, ToggleButtonGroup } from '@mui/material'
+import { Alert, Box, Button, Chip, Stack, TextField, Typography, ToggleButton, ToggleButtonGroup } from '@mui/material'
+import { AutoFixHighRounded, CodeRounded, DownloadRounded, UploadFileRounded } from '@mui/icons-material'
 import { useState } from 'react'
 import { parseResolvedProfileJson } from './resolvedProfileJson'
 
-import { DEFAULT_PROFILE_MATERIALS, parseMaterialProfileBundle, serializeMaterialProfileBundle, type MaterialProfileDraft } from './materialProfileBundle'
+import { parseMaterialProfileBundle, serializeMaterialProfileBundle, type MaterialProfileDraft } from './materialProfileBundle'
 export type { MaterialProfileDraft } from './materialProfileBundle'
 
 export function materialCodes(value: string) {
@@ -43,29 +44,43 @@ export default function MaterialProfilesEditor({ materials, value, onChange, onM
     try { return serializeMaterialProfileBundle(Object.fromEntries(materials.map((code) => [code, value[code] ?? { settingsJson: '' }]))) }
     catch { return '' }
   }
-  return <Stack spacing={2}>
+  const codeFieldSx = {
+    '& .MuiOutlinedInput-root': { bgcolor: '#F8FAFD', borderRadius: 0, p: { xs: 1.5, sm: 2 }, alignItems: 'flex-start' },
+    '& .MuiOutlinedInput-notchedOutline': { border: 0 },
+    '& .MuiInputBase-input': { fontFamily: 'Consolas, "SFMono-Regular", monospace', fontSize: '0.8125rem', lineHeight: 1.8, tabSize: 2 },
+  }
+  return <Stack spacing={2} sx={{ minWidth: 0 }}>
     {error && <Alert severity="error" onClose={() => setError('')}>{error}</Alert>}
-    <Alert severity="info">
-      Đang khai báo {materials.length} vật liệu: {materials.join(', ')}. Một file JSON chung có thể chứa tất cả cấu hình vật liệu của máy.
-      Khung JSON mẫu cần được kiểm tra, điều chỉnh theo cấu hình in thực tế trước khi gửi.
-    </Alert>
-    <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-      <Button variant="outlined" onClick={() => generate(materials)}>Tạo khung cho vật liệu đã khai báo</Button>
-      <Button variant="outlined" onClick={() => generate([...new Set([...materials, ...DEFAULT_PROFILE_MATERIALS])])}>
-        Thêm đủ 7 vật liệu PLA, PETG, TPU, ABS, ASA, PVA, PET
-      </Button>
+    <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2.5, overflow: 'hidden', bgcolor: 'background.paper' }}>
+    <Stack spacing={2} sx={{ p: { xs: 2, sm: 2.5 } }}>
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ sm: 'center' }} justifyContent="space-between">
+        <Stack direction="row" spacing={1.5} alignItems="center">
+          <Box sx={{ display: 'grid', placeItems: 'center', width: 40, height: 40, flexShrink: 0, borderRadius: 2, bgcolor: '#F1EEFF', color: 'primary.main' }}><CodeRounded /></Box>
+          <Box>
+            <Typography fontWeight={750}>Cấu hình vật liệu</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>Tất cả cấu hình của máy trong một file JSON.</Typography>
+          </Box>
+        </Stack>
+        <Button variant="contained" disableElevation startIcon={<AutoFixHighRounded />} sx={{ alignSelf: { xs: 'stretch', sm: 'center' }, flexShrink: 0, borderRadius: 2, py: 1 }}
+          onClick={() => generate(materials)}>Tạo khung cho vật liệu đã khai báo</Button>
+      </Stack>
+      <Stack direction="row" spacing={0.75} alignItems="center" flexWrap="wrap" useFlexGap>
+        <Typography variant="caption" color="text.secondary" sx={{ mr: 0.5 }}>{materials.length} vật liệu đã khai báo</Typography>
+        {materials.map((material) => <Chip key={material} size="small" label={material} sx={{ bgcolor: '#F1EEFF', color: '#5940CB', fontWeight: 650, borderRadius: 1.25 }} />)}
+      </Stack>
     </Stack>
+    <Stack spacing={2} sx={{ px: { xs: 2, sm: 2.5 }, py: 2, bgcolor: '#FAFBFE', borderTop: '1px solid', borderColor: 'divider' }}>
+    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'center' }} justifyContent="space-between">
     <ToggleButtonGroup exclusive value={mode} size="small" onChange={(_, next) => {
       if (!next) return
       setMode(next)
       setBundleText(null)
-    }}>
-      <ToggleButton value="bundle">Một file JSON chung</ToggleButton>
-      <ToggleButton value="individual">Chỉnh từng vật liệu</ToggleButton>
+    }} sx={{ bgcolor: '#EDF0F6', p: 0.5, borderRadius: 2, alignSelf: 'flex-start', '& .MuiToggleButtonGroup-grouped': { border: 0, borderRadius: '6px !important', px: { xs: 1.25, sm: 1.75 }, py: 0.75, textTransform: 'none', fontSize: '0.8125rem', fontWeight: 650, color: 'text.secondary', '&.Mui-selected': { bgcolor: 'background.paper', color: 'primary.main', boxShadow: '0 1px 4px rgba(25, 35, 60, 0.10)', '&:hover': { bgcolor: 'background.paper' } } } }}>
+      <ToggleButton value="bundle" aria-label="Chỉnh một file JSON chung">Một file JSON chung</ToggleButton>
+      <ToggleButton value="individual" aria-label="Chỉnh cấu hình từng vật liệu">Chỉnh từng vật liệu</ToggleButton>
     </ToggleButtonGroup>
-    {mode === 'bundle' ? <Stack spacing={1}>
-      <Stack direction="row" spacing={1}>
-        <Button component="label" variant="outlined">Tải file JSON chung
+    {mode === 'bundle' && <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+        <Button size="small" component="label" variant="outlined" startIcon={<UploadFileRounded />} sx={{ bgcolor: 'background.paper', borderRadius: 1.5 }}>Tải file JSON
           <input hidden type="file" accept=".json,application/json" onChange={async (event) => {
             const file = event.target.files?.[0]
             event.target.value = ''
@@ -75,7 +90,7 @@ export default function MaterialProfilesEditor({ materials, value, onChange, onM
             catch { setError('Không đọc được file JSON chung.') }
           }} />
         </Button>
-        <Button onClick={() => {
+        <Button size="small" startIcon={<DownloadRounded />} sx={{ borderRadius: 1.5 }} onClick={() => {
           try {
             const text = bundleText ?? currentBundle()
             parseMaterialProfileBundle(text)
@@ -86,15 +101,25 @@ export default function MaterialProfilesEditor({ materials, value, onChange, onM
             link.click()
             setTimeout(() => URL.revokeObjectURL(url), 1000)
           } catch (err) { setError(err instanceof Error ? err.message : 'JSON không hợp lệ.') }
-        }}>Xuất file JSON chung</Button>
-      </Stack>
-      <TextField multiline minRows={10} maxRows={22} required label="Profile máy — tất cả vật liệu trong một JSON"
-        helperText="File có dạng materials: { PLA: { global, extruder.0 }, PETG: { global, extruder.0 }, ... }. Nhập file sẽ cập nhật danh sách vật liệu của máy."
-        value={bundleText ?? currentBundle()} onChange={(event) => importBundle(event.target.value)} />
-    </Stack> : materials.map((material) => <Stack key={material} spacing={1} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 2 }}>
+        }}>Xuất file</Button>
+      </Stack>}
+    </Stack>
+    {mode === 'bundle' ? <Stack spacing={1}>
+      <Box sx={{ border: '1px solid', borderColor: error ? 'error.main' : 'divider', borderRadius: 2, overflow: 'hidden', '&:focus-within': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 1 } }}>
+        <Stack direction="row" spacing={1} alignItems="center" sx={{ px: 2, py: 1.25, bgcolor: 'background.paper', borderBottom: '1px solid', borderColor: 'divider' }}>
+          <CodeRounded sx={{ fontSize: 18, color: 'text.secondary' }} />
+          <Typography variant="caption" sx={{ fontFamily: 'monospace', fontWeight: 600, flex: 1 }}>machine-materials.profiles.json</Typography>
+          <Chip size="small" label="JSON" variant="outlined" sx={{ height: 22, fontSize: '0.65rem', borderRadius: 1 }} />
+        </Stack>
+        <TextField fullWidth multiline minRows={10} maxRows={20} required
+          slotProps={{ htmlInput: { 'aria-label': 'Cấu hình JSON cho tất cả vật liệu', spellCheck: false } }}
+          sx={codeFieldSx} value={bundleText ?? currentBundle()} onChange={(event) => importBundle(event.target.value)} />
+      </Box>
+      <Typography variant="caption" color="text.secondary">Tải file chung sẽ cập nhật danh sách vật liệu của máy theo nội dung file.</Typography>
+    </Stack> : materials.map((material) => <Stack key={material} spacing={1.5} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 2, bgcolor: 'background.paper' }}>
       <Typography fontWeight={700}>{material}</Typography>
-      <Stack direction="row" spacing={1}>
-        <Button component="label" variant="outlined">
+      <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+        <Button size="small" component="label" variant="outlined" startIcon={<UploadFileRounded />}>
           {value[material]?.sourceFileName || 'Tải resolved JSON'}
           <input hidden type="file" accept=".json,application/json" onChange={async (event) => {
             const file = event.target.files?.[0]
@@ -109,14 +134,18 @@ export default function MaterialProfilesEditor({ materials, value, onChange, onM
             } catch { setError(`Không đọc được file ${material}.`) }
           }} />
         </Button>
-        <Button onClick={() => onChange({ ...value, [material]: { settingsJson: createSample(material) } })}>
+        <Button size="small" startIcon={<AutoFixHighRounded />} onClick={() => onChange({ ...value, [material]: { settingsJson: createSample(material) } })}>
           Tạo khung JSON mẫu
         </Button>
       </Stack>
-      <TextField multiline minRows={4} maxRows={10} required label={`Cấu hình resolved JSON cho ${material}`}
+      <TextField multiline minRows={4} maxRows={10} required label={`Cấu hình JSON cho ${material}`}
+        sx={{ ...codeFieldSx, '& .MuiOutlinedInput-root': { ...codeFieldSx['& .MuiOutlinedInput-root'], borderRadius: 1.5 }, '& .MuiOutlinedInput-notchedOutline': { border: '1px solid #E2E6F0' } }}
         value={value[material]?.settingsJson ?? ''}
         onChange={(event) => onChange({ ...value, [material]: { ...value[material], settingsJson: event.target.value } })} />
     </Stack>)}
+    <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1.65 }}>Khung mẫu là cấu hình tham khảo. Kiểm tra và điều chỉnh thông số in thực tế cho từng vật liệu trước khi gửi Admin duyệt.</Typography>
+    </Stack>
+    </Box>
   </Stack>
 }
 
