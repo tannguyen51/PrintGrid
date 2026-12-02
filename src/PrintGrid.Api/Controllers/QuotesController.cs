@@ -66,6 +66,24 @@ public class QuotesController(ISender sender) : ControllerBase
             : Ok(result.Value);
     }
 
+    [HttpPost("{quoteId:guid}/configuration")]
+    public async Task<IActionResult> Configure(Guid quoteId, [FromBody] ConfigureQuoteRequest request, CancellationToken ct)
+    {
+        var customerId = User.GetCustomerId();
+        if (customerId is null) return Forbid();
+        var result = await sender.Send(new ConfigureQuoteCommand(customerId.Value, quoteId, request.Quantity, request.UsePinnedModel,
+            request.AutomaticQuantity, request.PinnedQuantity, request.PinningEnabled), ct);
+        if (result.IsSuccess) return Ok(result.Value);
+        var status = result.Error.Code switch
+        {
+            "not_found" => StatusCodes.Status404NotFound,
+            "forbidden" => StatusCodes.Status403Forbidden,
+            "conflict" => StatusCodes.Status409Conflict,
+            _ => StatusCodes.Status400BadRequest
+        };
+        return StatusCode(status, new { error = new { code = result.Error.Code, message = result.Error.Message } });
+    }
+
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateQuoteRequest request, CancellationToken cancellationToken)
     {
@@ -96,6 +114,9 @@ public class QuotesController(ISender sender) : ControllerBase
 
     }
 }
+
+public record ConfigureQuoteRequest(int Quantity, bool UsePinnedModel, int? AutomaticQuantity = null, int? PinnedQuantity = null,
+    bool? PinningEnabled = null);
 
 public record CreateQuoteRequest(
     Guid ModelId,

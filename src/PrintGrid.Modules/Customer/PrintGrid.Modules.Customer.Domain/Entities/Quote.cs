@@ -113,6 +113,38 @@ public class Quote : AggregateRoot<Guid>
         return Result.Success();
     }
 
+    /// <summary>Update the existing private quote and item while retaining their identity and creation time.</summary>
+    public Result ApplyConfiguration(Quote calculated, DateTime asOfUtc)
+    {
+        if (Status is not (QuoteStatus.Draft or QuoteStatus.Ready) || IsExpired(asOfUtc) || AdjustmentReason is not null)
+            return Result.Failure(Error.Conflict("Báo giá không còn có thể thay đổi."));
+        if (calculated.Status is not (QuoteStatus.Draft or QuoteStatus.Ready) || calculated.CustomerId != CustomerId
+            || _items.Count != 1 || calculated._items.Count != 1
+            || _items[0].ModelId != calculated._items[0].ModelId
+            || !_items[0].Configuration.Equals(calculated._items[0].Configuration))
+            return Result.Failure(Error.Validation("Cấu hình báo giá không hợp lệ."));
+
+        _items[0].ApplyCalculation(calculated._items[0]);
+        TotalPrice = Money.Of(calculated.TotalPrice.Amount, calculated.TotalPrice.Currency);
+        PromisedDeliveryDate = calculated.PromisedDeliveryDate;
+        EngineTotalAmount = calculated.EngineTotalAmount;
+        EnginePromisedDeliveryDate = calculated.EnginePromisedDeliveryDate;
+        PlacementBasis = calculated.PlacementBasis;
+        CustomerPlacementSummary = calculated.CustomerPlacementSummary;
+        Status = calculated.Status;
+        ApprovedAt = calculated.ApprovedAt;
+        ReviewedBy = calculated.ReviewedBy;
+        AutoApproved = calculated.AutoApproved;
+        // Editing the quantity must not restart an existing quote validity period.
+        if (!ExpiresAt.HasValue || calculated.ExpiresAt < ExpiresAt) ExpiresAt = calculated.ExpiresAt;
+        AdjustmentReason = null;
+        ProfileId = calculated.ProfileId;
+        ProfileVersion = calculated.ProfileVersion;
+        SetPinnedModelContext(calculated.PinSurchargeCoefficient, calculated.PinnedModelMachineId,
+            calculated.UnpinnedPriceVnd, calculated.UnpinnedDeliveryDay);
+        return Result.Success();
+    }
+
     // Compatibility helper for existing callers/tests: publishing starts the validity clock now.
     public Result MarkReady(DateOnly promisedDeliveryDate, string pricingVersion, string? placementBasis = null)
     {

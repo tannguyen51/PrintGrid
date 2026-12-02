@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import axios from 'axios'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../shared/api/apiClient'
 import {
@@ -31,6 +31,8 @@ import { useModelFileUrl } from '../models/useModelFile'
 import type { ThreeDModel } from '../models/modelTypes'
 import { useCreateQuote, usePlaceOrder, useQuote } from './useQuotes'
 import { QuotePriceDetails } from './QuotePriceDetails'
+import { repeatQuote, toUnitQuote } from './repeatQuote'
+import { restoreQuoteDraft } from './restoreQuoteDraft'
 import { QuoteHistoryPanel } from './QuoteHistoryPanel'
 import { useAuth } from '../../app/AuthContext'
 import type { TechConstraintsValue } from './TechConstraintsSelector'
@@ -58,6 +60,7 @@ export default function OrderConfigPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const requestedQuoteId = searchParams.get('quoteId')
   const createQuote = useCreateQuote()
+  const queryClient = useQueryClient()
   const placeOrder = usePlaceOrder()
   const quoteResult = useRef<HTMLDivElement>(null)
   const deliveryForm = useRef<HTMLDivElement>(null)
@@ -102,34 +105,57 @@ export default function OrderConfigPage() {
   const [polishing, setPolishing] = useState(false)
   const [layerIndex, setLayerIndex] = useState(1) // Standard
   const [infill, setInfill] = useState(30)
-  const [quantityInput, setQuantityInput] = useState('1')
-  const parsedQuantity = Number(quantityInput)
-  const quantityValid = Number.isInteger(parsedQuantity) && parsedQuantity >= 1 && parsedQuantity <= 100
-  const quantity = quantityValid ? parsedQuantity : 1
+  const [optionQuantities, setOptionQuantities] = useState<Record<string, number>>({})
   const [configError, setConfigError] = useState<string | null>(null)
 
   // Section 3: tech constraints (doc §3, BR-03)
   const [techConstraints, setTechConstraints] = useState<TechConstraintsValue>({})
   // Section 4: machine pinning (doc §4, BR-04/BR-05)
   const [pinnedModelId, setPinnedModelId] = useState<string | null>(null)
+  const [pinningEnabled, setPinningEnabled] = useState(false)
+  const [requestedPinnedModelId, setRequestedPinnedModelId] = useState<string | null>(null)
   const [machineSelectionValid, setMachineSelectionValid] = useState(true)
 
   // Quote + address state
   const [quote, setQuote] = useState<Quote | null>(null)
+  const [unitQuotes, setUnitQuotes] = useState<Record<string, Quote>>({})
+  const [confirmedConfiguration, setConfirmedConfiguration] = useState('')
+  const [configurationError, setConfigurationError] = useState<string | null>(null)
+  const [configurationRetry, setConfigurationRetry] = useState(0)
+  const configurationQueue = useRef<Promise<void>>(Promise.resolve())
   const changeColorAssignments = useCallback((assignments: ColorGroupAssignment[]) => {
     setColorDraft({ modelId, assignments })
     try { localStorage.setItem(`printgrid:order-colors:${modelId}`, JSON.stringify(assignments)) } catch { /* storage is optional */ }
-    setQuote(null)
-  }, [modelId, setQuote])
-  const quoteStatus = useQuote(quote?.id ?? requestedQuoteId)
-  const restoreColorAssignments = useEffectEvent((restored: Quote) => {
-    const assignments = restored.items.find(i => i.modelId === modelId)?.calculation?.colorAssignments
-      ?.map(a => ({ ...a, colorCode: normalizeMaterialColor(a.colorCode) }))
-    if (!assignments?.length) return
-    restoredColorConfig.current = JSON.stringify([modelId, material, assignedColors(assignments), assignments, sizeCode, polishing,
-      layerIndex, infill, quantity, techConstraints ?? {}, pinnedModelId])
-    setColorDraft({ modelId, assignments })
-    try { localStorage.setItem(`printgrid:order-colors:${modelId}`, JSON.stringify(assignments)) } catch { /* storage is optional */ }
+  }, [modelId])
+  const quoteStatus = useQuote(requestedQuoteId ?? quote?.id ?? null)
+  const restoreConfiguration = useEffectEvent((restored: Quote) => {
+    const draft = restoreQuoteDraft(restored)
+    if (!draft || draft.item.modelId !== modelId) return
+    restoredColorConfig.current = draft.configKey
+    setMaterial(draft.item.materialCode)
+    setFallbackColors(draft.colors)
+    setColorDraft({ modelId, assignments: draft.assignments })
+    setSizeCode(draft.sizeCode)
+    setPolishing(draft.polishing)
+    setLayerIndex(draft.layerIndex)
+    setInfill(draft.item.infillPercent)
+    setTechConstraints(draft.constraints)
+    setPinnedModelId(draft.pinnedModelId)
+    setPinningEnabled(draft.pinningEnabled)
+    setRequestedPinnedModelId(draft.availablePinnedModelId)
+    setOptionQuantities({ [draft.automaticConfigKey]: draft.automaticQuantity,
+      ...(draft.pinnedConfigKey ? { [draft.pinnedConfigKey]: draft.pinnedQuantity } : {}) })
+    setConfigurationError(null)
+    if (draft.item.calculation && ['Draft', 'Ready'].includes(restored.status) && !restored.adjustmentReason) {
+      const unit = toUnitQuote(restored)
+      setUnitQuotes({ [draft.configKey]: unit,
+        ...(draft.pinnedConfigKey ? { [draft.pinnedConfigKey]: unit } : {}),
+        ...(unit.isPinnedModelQuote && unit.items[0].calculation?.unpinnedCalculation ? { [draft.automaticConfigKey]: unit } : {}) })
+      setConfirmedConfiguration(JSON.stringify([draft.configKey, draft.automaticQuantity, draft.pinnedQuantity, draft.pinningEnabled, unit.id]))
+    } else {
+      setUnitQuotes({})
+    }
+    try { localStorage.setItem(`printgrid:order-colors:${modelId}`, JSON.stringify(draft.assignments)) } catch { /* storage is optional */ }
   })
   useEffect(() => {
     const restored = quoteStatus.data
@@ -138,7 +164,7 @@ export default function OrderConfigPage() {
     // oxlint-disable-next-line react/set-state-in-effect
     setQuote(restored)
     if (requestedQuoteId === restored.id) {
-      restoreColorAssignments(restored)
+      restoreConfiguration(restored)
       const next = new URLSearchParams(searchParams)
       next.delete('quoteId')
       setSearchParams(next, { replace: true })
@@ -171,7 +197,21 @@ export default function OrderConfigPage() {
   const selectedDeliveryDateInvalid = !!requestedDeliveryDate && requestedDeliveryDate < minimumDeliveryDate
   const [orderError, setOrderError] = useState<string | null>(null)
   const [acceptTerms, setAcceptTerms] = useState(false)
-  const configKey = JSON.stringify([modelId, material, colors, colorAssignments, sizeCode, polishing, layerIndex, infill, quantity, techConstraints ?? {}, pinnedModelId])
+  const configuration = [modelId, material, colors, colorAssignments, sizeCode, polishing, layerIndex, infill, techConstraints ?? {}]
+  const configKey = JSON.stringify([...configuration, pinnedModelId])
+  const automaticConfigKey = JSON.stringify([...configuration, null])
+  const unitQuote = unitQuotes[configKey]
+  const comparisonPinnedModelId = unitQuote?.items[0]?.calculation?.requirements?.pinnedModelId ?? pinnedModelId
+  const showMachineOptions = pinningEnabled && !!requestedPinnedModelId && comparisonPinnedModelId === requestedPinnedModelId
+  const pinnedConfigKey = comparisonPinnedModelId ? JSON.stringify([...configuration, comparisonPinnedModelId]) : null
+  const automaticQuantity = optionQuantities[automaticConfigKey] ?? 1
+  const pinnedQuantity = pinnedConfigKey ? optionQuantities[pinnedConfigKey] ?? 1 : 1
+  const quantity = pinnedModelId ? pinnedQuantity : automaticQuantity
+  const desiredConfiguration = JSON.stringify([configKey, automaticQuantity, pinnedQuantity, pinningEnabled, unitQuote?.id])
+  const updatingConfiguration = !!unitQuote && desiredConfiguration !== confirmedConfiguration
+  const selectionChanged = quote?.items[0]?.quantity !== quantity || !!quote?.isPinnedModelQuote !== !!pinnedModelId
+  const displayedQuote = unitQuote && updatingConfiguration && selectionChanged ? repeatQuote(unitQuote, quantity, !!pinnedModelId) : quote
+  const hasQuote = !!displayedQuote
   const currentConfig = useRef(configKey)
   // The ref guards an in-flight calculation from being applied after its form changed.
   // oxlint-disable-next-line react/refs
@@ -187,14 +227,44 @@ export default function OrderConfigPage() {
     if (restoring) return
     // A quote calculated for the previous form must never be submitted with new settings.
     // oxlint-disable-next-line react/set-state-in-effect
-    setQuote(null)
+    if (!unitQuotes[configKey]) setQuote(null)
     setConfigError(null)
-  }, [configKey])
+  }, [configKey, unitQuotes])
 
   useEffect(() => {
-    if (quote?.id && window.matchMedia('(max-width: 1199px)').matches)
+    if (!unitQuote || !updatingConfiguration) return
+    let cancelled = false
+    // Multiple quick clicks only check the final quantity; pricing updates immediately.
+    const timer = setTimeout(() => {
+      // Changes to the same saved draft must reach the server in order.
+      configurationQueue.current = configurationQueue.current.then(async () => {
+        if (cancelled) return
+        setConfigurationError(null)
+        // A request already sent can still save; returning to the old quantity must also be saved.
+        setConfirmedConfiguration('')
+        try {
+          const result = await apiClient.post<Quote>(`/quotes/${unitQuote.id}/configuration`, {
+            quantity, usePinnedModel: !!pinnedModelId, automaticQuantity, pinnedQuantity, pinningEnabled,
+          })
+          if (cancelled) return
+          setQuote(result.data)
+          setConfirmedConfiguration(desiredConfiguration)
+          queryClient.setQueryData(['quote', result.data.id], result.data)
+          void queryClient.invalidateQueries({ queryKey: ['quotes'] })
+          void queryClient.invalidateQueries({ queryKey: ['quote-history'] })
+          void queryClient.invalidateQueries({ queryKey: ['delivery-preview', result.data.id] })
+        } catch (error) {
+          if (!cancelled) setConfigurationError(serverMessage(error, 'Không cập nhật được số lượng và lịch tại Hub. Vui lòng thử lại.'))
+        }
+      })
+    }, 250)
+    return () => { cancelled = true; clearTimeout(timer) }
+  }, [unitQuote, updatingConfiguration, quantity, automaticQuantity, pinnedQuantity, pinnedModelId, pinningEnabled, desiredConfiguration, configurationRetry, queryClient])
+
+  useEffect(() => {
+    if (hasQuote && window.matchMedia('(max-width: 1199px)').matches)
       quoteResult.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }, [quote?.id])
+  }, [hasQuote])
 
   // Live expiry countdown for the quote (BR-QUOTE-003) — refreshed every 30 s.
   const [now, setNow] = useState(() => Date.now())
@@ -233,10 +303,21 @@ export default function OrderConfigPage() {
   }
 
   async function handleGetQuote() {
-    if (!modelId || !machineSelectionValid || !colorMappingValid) return
+    if (!modelId || !machineSelectionValid || !colorMappingValid || pinningEnabled && !requestedPinnedModelId) return
+    const quoteModelId = pinningEnabled ? requestedPinnedModelId : null
+    const submittedConfig = JSON.stringify([...configuration, quoteModelId])
+    const submittedPinnedConfig = quoteModelId ? JSON.stringify([...configuration, quoteModelId]) : null
+    setPinnedModelId(quoteModelId)
+    currentConfig.current = submittedConfig
     setConfigError(null)
     setQuote(null)
-    const submittedConfig = configKey
+    setUnitQuotes(previous => {
+      const next = { ...previous }
+      delete next[submittedConfig]
+      return next
+    })
+    setOptionQuantities(previous => ({ ...previous, [automaticConfigKey]: 1,
+      ...(submittedPinnedConfig ? { [submittedPinnedConfig]: 1 } : {}) }))
     try {
       const saved = await createQuote.mutateAsync({
         modelId,
@@ -244,7 +325,7 @@ export default function OrderConfigPage() {
         colorCode: colors[0] ?? color,
         layerHeightMm: layer.layerMm,
         infillPercent: infill,
-        quantity,
+        quantity: 1,
         toleranceMm: 0.2,
         sizeCode, colorCodes: colors, polishing,
         colorAssignments: colorAssignments.length ? colorAssignments : undefined,
@@ -255,11 +336,15 @@ export default function OrderConfigPage() {
         maxToleranceMm: techConstraints.maxToleranceMm,
         minLayerHeightMm: techConstraints.minLayerHeightMm,
         // Section 4: machine pinning (BR-04/BR-05)
-        bindingType: pinnedModelId ? 1 : undefined,
-        pinnedModelId: pinnedModelId ? pinnedModelId : undefined,
+        bindingType: quoteModelId ? 1 : undefined,
+        pinnedModelId: quoteModelId ?? undefined,
       })
       if (currentConfig.current === submittedConfig) {
         setQuote(saved)
+        setUnitQuotes(previous => ({ ...previous, [submittedConfig]: saved,
+          ...(saved.isPinnedModelQuote && saved.items[0]?.calculation?.unpinnedCalculation ? { [automaticConfigKey]: saved } : {}) }))
+        setConfirmedConfiguration(JSON.stringify([submittedConfig, 1, 1, pinningEnabled, saved.id]))
+        setConfigurationError(null)
         setOrderError(null)
       }
     } catch (error) {
@@ -271,7 +356,7 @@ export default function OrderConfigPage() {
   }
 
   async function handlePlaceOrder() {
-    if (!quote) return
+    if (!quote || updatingConfiguration || createQuote.isPending) return
     setOrderError(null)
     try {
       await placeOrder.mutateAsync({
@@ -303,6 +388,8 @@ export default function OrderConfigPage() {
 
   const orderBlockReason = (() => {
     if (!quote) return null
+    if (createQuote.isPending) return 'Đang tính báo giá.'
+    if (updatingConfiguration) return configurationError ?? 'Đang kiểm tra lịch tại Hub cho số lượng và phương án đã chọn.'
     if (quote.status === 'Pending') return 'Hệ thống đang tính báo giá.'
     if (quote.status === 'PendingReview') return 'Báo giá đã được gửi duyệt. Bạn có thể theo dõi trong Đơn hàng.'
     if (quote.status === 'Expired' || expiry?.expired) return 'Báo giá đã hết hạn. Vui lòng lấy báo giá mới.'
@@ -319,6 +406,8 @@ export default function OrderConfigPage() {
     if (!acceptTerms) return 'Vui lòng đồng ý điều khoản dịch vụ để đặt hàng.'
     return null
   })()
+  const canConfigureQuote = !!unitQuote && ['Draft', 'Ready'].includes(quote?.status ?? unitQuote.status)
+    && !expiry?.expired && !createQuote.isPending && !placeOrder.isPending
 
   return (
     <Box sx={{ minHeight: 'calc(100vh - 72px)', bgcolor: 'background.default', overflowAnchor: 'none' }}>
@@ -414,27 +503,23 @@ export default function OrderConfigPage() {
 
             <MachinePinningSelector modelId={modelId ?? ''} materialCode={material} colorCodes={colors}
               sizeCode={sizeCode} layerHeightMm={layer.layerMm} constraints={techConstraints}
-              onConstraintsChange={setTechConstraints} pinnedModelId={pinnedModelId}
-              onPinnedModelChange={setPinnedModelId} onValidityChange={setMachineSelectionValid} />
+              onConstraintsChange={setTechConstraints} pinnedModelId={requestedPinnedModelId} pinningEnabled={pinningEnabled}
+              onPinningEnabledChange={enabled => {
+                setPinningEnabled(enabled)
+                setPinnedModelId(enabled ? requestedPinnedModelId : null)
+                setConfigurationError(null)
+              }}
+              onPinnedModelChange={id => { setRequestedPinnedModelId(id); setPinnedModelId(id); setConfigurationError(null) }} onValidityChange={setMachineSelectionValid} />
 
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2.5} alignItems="center">
-              <TextField
-                label="Số lượng"
-                type="number"
-                inputProps={{ min: 1, max: 100 }}
-                value={quantityInput}
-                onChange={(e) => setQuantityInput(e.target.value)}
-                onBlur={() => setQuantityInput(String(Math.min(100, Math.max(1, Math.floor(parsedQuantity || 1)))))}
-                error={!quantityValid}
-                sx={{ width: { xs: '100%', sm: 160 } }}
-              />
+              <Typography variant="body2" color="text.secondary">Báo giá cho 1 sản phẩm. Điều chỉnh số lượng tại bảng giá sau khi có kết quả.</Typography>
               <Box sx={{ flex: 1 }} />
               <Button
                 variant="contained"
                 color="primary"
                 size="large"
                 onClick={handleGetQuote}
-                disabled={createQuote.isPending || !machineSelectionValid || !colorMappingValid || !quantityValid}
+                disabled={createQuote.isPending || !machineSelectionValid || !colorMappingValid}
                 endIcon={createQuote.isPending ? <CircularProgress size={18} color="inherit" /> : <PriceCheckRounded />}
               >
                 {createQuote.isPending ? 'Đang phân tích…' : 'Nhận báo giá'}
@@ -456,11 +541,25 @@ export default function OrderConfigPage() {
                 {quote && <Chip label={`${QUOTE_STATUS_LABELS[quote.status]}${expiry ? ` · ${expiry.label}` : ''}`}
                   color={expiry?.expired ? 'error' : quote.status === 'Ready' ? 'success' : 'info'} size="small" />}
               </Stack>
-              {quote ? <>
-                <QuotePriceDetails quote={quote} collapsibleDetails />
-                {quote.status === 'PendingReview' && <Alert severity="info">Báo giá đã gửi đến Ops. Đơn chuyển sang bước thanh toán sau khi được duyệt.</Alert>}
+              {displayedQuote ? <>
+                <QuotePriceDetails quote={displayedQuote} collapsibleDetails unitQuote={unitQuote}
+                  showMachineOptions={showMachineOptions}
+                  optionQuantities={{ automatic: automaticQuantity, pinned: pinnedQuantity }}
+                  checking={updatingConfiguration && !configurationError} onOptionChange={canConfigureQuote && showMachineOptions ? pinned => {
+                    setConfigurationError(null)
+                    setPinnedModelId(pinned ? unitQuote.items[0]?.calculation?.requirements?.pinnedModelId ?? null : null)
+                  } : undefined}
+                  onQuantityChange={canConfigureQuote ? (value, pinned) => {
+                    setConfigurationError(null)
+                    const key = pinned ? pinnedConfigKey : automaticConfigKey
+                    if (key) setOptionQuantities(previous => ({ ...previous, [key]: value }))
+                  } : undefined} />
+                {updatingConfiguration && !configurationError && <Typography role="status" variant="body2" color="text.secondary">Đang kiểm tra lịch tại Hub…</Typography>}
+                {configurationError && <Alert severity="error" action={<Button onClick={() => setConfigurationRetry(value => value + 1)}>Thử lại</Button>}>{configurationError}</Alert>}
+                {configError && <Alert severity="error">{configError}</Alert>}
+                {quote?.status === 'PendingReview' && <Alert severity="info">Báo giá đã gửi đến Ops. Đơn chuyển sang bước thanh toán sau khi được duyệt.</Alert>}
                 {quoteStatus.isError && <Alert severity="warning">Không cập nhật được trạng thái báo giá. Vui lòng thử cập nhật lại.</Alert>}
-                {['Draft', 'Ready'].includes(quote.status) && !expiry?.expired && <Button variant="outlined"
+                {quote && ['Draft', 'Ready'].includes(quote.status) && !expiry?.expired && <Button variant="outlined"
                   onClick={() => deliveryForm.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
                   endIcon={<ArrowDownwardRounded />}>Nhập thông tin nhận hàng</Button>}
               </> : <Stack alignItems="center" justifyContent="center" textAlign="center" spacing={2} sx={{ py: 4, flex: 1 }} aria-live="polite">
@@ -564,7 +663,7 @@ export default function OrderConfigPage() {
         )}
         </Box>
         {modelId && <QuoteHistoryPanel modelId={modelId} selectedQuoteId={quote?.id} onSelect={saved => {
-          setQuote(null); setOrderError(null)
+          setQuote(null); setUnitQuotes({}); setOrderError(null); setConfigurationError(null)
           const next = new URLSearchParams(searchParams)
           next.set('quoteId', saved.id)
           setSearchParams(next, { replace: true })

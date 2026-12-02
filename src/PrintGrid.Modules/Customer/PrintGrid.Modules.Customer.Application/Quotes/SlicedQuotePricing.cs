@@ -52,10 +52,43 @@ public sealed record QuotePriceBreakdown(
     string? FormulaVersion = null,
     IReadOnlyList<ColorGroupAssignment>? ColorAssignments = null,
     string? SlicingEngine = null, string? SlicingProfileHash = null, decimal ModelScale = 1m, int SourcePlateCount = 1,
-    int? ToolChangeCount = null);
+    int? ToolChangeCount = null,
+    QuotePriceBreakdown? UnpinnedCalculation = null,
+    string? SizeCode = null,
+    QuoteConfigurationBasis? ConfigurationBasis = null);
+
+/// <summary>Single-product estimates retained when a draft switches between machine options.</summary>
+public sealed record QuoteConfigurationBasis(QuotePriceBreakdown? Automatic, QuotePriceBreakdown? Pinned,
+    int AutomaticQuantity = 1, int PinnedQuantity = 1, bool? PinningEnabled = null);
 
 public static class SlicedQuotePricing
 {
+    /// <summary>Resize a frozen estimate, including a reopened draft, without running a slicer or changing selling rates.</summary>
+    public static QuotePriceBreakdown Repeat(QuotePriceBreakdown unit, int quantity)
+    {
+        if (unit.Quantity < 1 || quantity is < 1 or > 100)
+            throw new ArgumentException("Số lượng phải từ 1 đến 100.");
+        decimal Scale(decimal amount) => amount / unit.Quantity * quantity;
+        return unit with
+        {
+            Quantity = quantity,
+            Colors = unit.Colors.Select(c => c with { Grams = Scale(c.Grams), Amount = c.Amount.HasValue ? Scale(c.Amount.Value) : null }).ToList(),
+            PrintMinutes = Scale(unit.PrintMinutes),
+            SlicerPrintMinutes = Scale(unit.SlicerPrintMinutes),
+            MaterialAmount = Scale(unit.MaterialAmount),
+            MachineAmount = Scale(unit.MachineAmount),
+            ServiceAmount = Scale(unit.ServiceAmount),
+            FailureAllowance = Scale(unit.FailureAllowance),
+            SetupAmount = Scale(unit.SetupAmount),
+            HubAmount = Scale(unit.HubAmount),
+            PinSurchargeAmount = Scale(unit.PinSurchargeAmount),
+            TotalAmount = Scale(unit.TotalAmount),
+            PlateCount = (int)decimal.Ceiling(Scale(unit.PlateCount)),
+            ToolChangeCount = unit.ToolChangeCount.HasValue ? (int)decimal.Ceiling(Scale(unit.ToolChangeCount.Value)) : null,
+            UnpinnedCalculation = unit.UnpinnedCalculation is { } alternative ? Repeat(alternative, quantity) : null
+        };
+    }
+
     public static decimal ScaleFor(string? size, decimal width, decimal depth, decimal height)
     {
         if (width <= 0 || depth <= 0 || height <= 0) throw new ArgumentException("Kích thước file không hợp lệ.");

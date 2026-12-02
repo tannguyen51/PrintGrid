@@ -18,6 +18,11 @@ export interface QuoteItem {
 }
 
 export interface QuoteCalculation {
+  quantity?: number
+  unpinnedCalculation?: QuoteCalculation | null
+  configurationBasis?: { automatic?: QuoteCalculation | null; pinned?: QuoteCalculation | null; automaticQuantity?: number; pinnedQuantity?: number; pinningEnabled?: boolean | null } | null
+  sizeCode?: string | null
+  modelScale?: number
   colorAssignments?: ColorGroupAssignment[] | null
   widthMm: number; depthMm: number; heightMm: number
   colors: { colorCode: string; grams: number; pricePerKg?: number; amount?: number }[]

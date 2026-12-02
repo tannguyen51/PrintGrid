@@ -10,32 +10,42 @@ interface Props {
   modelId: string; materialCode: string; colorCodes: string[]; sizeCode: string; layerHeightMm: number
   constraints: TechRequirements; onConstraintsChange: (value: TechRequirements) => void
   pinnedModelId: string | null; onPinnedModelChange: (id: string | null) => void
+  pinningEnabled: boolean; onPinningEnabledChange: (enabled: boolean) => void
   onValidityChange: (valid: boolean) => void
 }
 
 export default function MachinePinningSelector(props: Props) {
+  const { onValidityChange } = props
   const [expanded, setExpanded] = useState(false)
-  const [pinning, setPinning] = useState(false)
+  const { maxToleranceMm, minLayerHeightMm } = props.constraints
+  const constraintsValid = (maxToleranceMm == null || Number.isFinite(maxToleranceMm) && maxToleranceMm > 0 && maxToleranceMm <= 10)
+    && (minLayerHeightMm == null || Number.isFinite(minLayerHeightMm) && minLayerHeightMm > 0 && minLayerHeightMm <= 1)
   const options = useEligibleModels({ modelId: props.modelId, materialCode: props.materialCode,
     colorCodes: props.colorCodes, sizeCode: props.sizeCode, layerHeightMm: props.layerHeightMm,
-    toleranceMm: 0.2, ...props.constraints }, true)
+    toleranceMm: 0.2, ...props.constraints }, constraintsValid)
   const models = options.data?.models ?? []
   const selectedValid = !props.pinnedModelId || models.some(m => m.id === props.pinnedModelId)
-  const { maxToleranceMm, minLayerHeightMm } = props.constraints
-  const constraintsValid = (maxToleranceMm == null || maxToleranceMm > 0 && maxToleranceMm <= 10)
-    && (minLayerHeightMm == null || minLayerHeightMm > 0 && minLayerHeightMm <= 1)
-  const hasCapacity = !!options.data && options.data.matchingMachineCount > 0 && !options.isFetching && !options.isError
-  const valid = constraintsValid && hasCapacity && (!(pinning || props.pinnedModelId)
-    || !!props.pinnedModelId && selectedValid && !options.isFetching && !options.isError)
-  useEffect(() => { props.onValidityChange(valid) }, [valid, props.onValidityChange])
+  const checking = options.isChecking
+  const hasCapacity = !!options.data && options.data.matchingMachineCount > 0 && !checking && !options.isError
+  const valid = constraintsValid && hasCapacity && (!props.pinningEnabled
+    || !!props.pinnedModelId && selectedValid && !checking && !options.isError)
+  useEffect(() => { onValidityChange(valid) }, [valid, onValidityChange])
   const surchargePercent = ((options.data?.pinSurchargeCoefficient ?? 1) - 1) * 100
+  const requirements = [
+    `ít nhất ${Math.max(props.colorCodes.length, props.constraints.maxColors ?? 0)} màu`,
+    props.constraints.nozzleDiameterMm != null ? `đầu phun đúng ${props.constraints.nozzleDiameterMm} mm` : null,
+    `sai số tối đa ±${Math.min(0.2, maxToleranceMm ?? 0.2)} mm`,
+    `in được lớp ${Math.min(props.layerHeightMm, minLayerHeightMm ?? props.layerHeightMm)} mm hoặc mỏng hơn`,
+    props.constraints.enclosedChamber ? 'có buồng kín' : null,
+  ].filter(Boolean).join('; ')
   return <Stack spacing={1.5}>
-    {options.isFetching && <Typography role="status" variant="body2">Đang kiểm tra máy phù hợp với cấu hình…</Typography>}
-    {options.isError && <Alert severity="error" action={<Button onClick={() => void options.refetch()}>Thử lại</Button>}>
+    {checking && <Typography role="status" variant="body2">Đang kiểm tra máy phù hợp với cấu hình…</Typography>}
+    {constraintsValid && options.isError && <Alert severity="error" action={<Button onClick={() => void options.refetch()}>Thử lại</Button>}>
       Không kiểm tra được máy phù hợp. Vui lòng thử lại trước khi lấy báo giá.
     </Alert>}
-    {!options.isFetching && !options.isError && options.data?.matchingMachineCount === 0 && <Alert severity="warning">
-      Chưa có máy đã được duyệt đáp ứng {props.colorCodes.length} màu và cấu hình đang chọn. Hãy đổi lựa chọn màu, kích thước hoặc yêu cầu in; bạn cũng có thể liên hệ PrintGrid để được hỗ trợ.
+    {constraintsValid && !checking && !options.isError && options.data?.matchingMachineCount === 0 && <Alert severity="warning">
+      Chưa có máy đã được duyệt đáp ứng đồng thời cấu hình đang chọn.
+      <Typography variant="body2" sx={{ mt: 0.5 }}>Điều kiện: {requirements}. Máy còn phải đủ khổ in và có vật liệu đúng màu trong kho. Hãy điều chỉnh yêu cầu hoặc liên hệ PrintGrid để được hỗ trợ.</Typography>
     </Alert>}
     <Accordion expanded={expanded} onChange={(_, value) => setExpanded(value)} disableGutters elevation={0}
     sx={{ border: '1px solid', borderColor: 'divider', borderRadius: '12px !important', '&::before': { display: 'none' } }}>
@@ -43,16 +53,16 @@ export default function MachinePinningSelector(props: Props) {
       <Typography fontWeight={700}>Yêu cầu in nâng cao</Typography>
     </AccordionSummary>
     <AccordionDetails><Stack spacing={2.5}>
-      <TechConstraintsSelector value={props.constraints} onValueChange={props.onConstraintsChange} />
+      <TechConstraintsSelector value={props.constraints} onValueChange={props.onConstraintsChange} colorCount={props.colorCodes.length} />
       {!constraintsValid && <Alert severity="error">Sai số phải lớn hơn 0 và không quá 10 mm; chiều cao lớp phải lớn hơn 0 và không quá 1 mm.</Alert>}
-      {!options.isFetching && !options.isError && options.data && options.data.matchingMachineCount > 0 && options.data.matchingMachineCount < 3 && <Alert severity="warning">
+      {constraintsValid && !checking && !options.isError && options.data && options.data.matchingMachineCount > 0 && options.data.matchingMachineCount < 3 && <Alert severity="warning">
         Chỉ có {options.data.matchingMachineCount} máy phù hợp. Thời gian chờ có thể dài; bạn có thể nới yêu cầu kỹ thuật.
       </Alert>}
-      <FormControlLabel control={<Switch checked={pinning || !!props.pinnedModelId}
+      <FormControlLabel control={<Switch checked={props.pinningEnabled}
         sx={{ mr: 1 }}
-        onChange={(_, checked) => { setPinning(checked); if (!checked) props.onPinnedModelChange(null) }} />}
+        onChange={(_, checked) => props.onPinningEnabledChange(checked)} />}
         label="Bắt buộc model / dòng máy" />
-      {pinning || props.pinnedModelId ? <Stack spacing={1.5}>
+      {props.pinningEnabled ? <Stack spacing={1.5}>
         <Typography variant="body2" color="text.secondary">
           Giá được tính theo profile của model, phụ phí chỉ định {surchargePercent.toLocaleString('vi-VN')}%. Hệ thống tự chọn máy và nơi sản xuất.
           Bạn sẽ được xem thêm phương án không chỉ định để so sánh.
@@ -60,15 +70,18 @@ export default function MachinePinningSelector(props: Props) {
         <TextField select fullWidth label="Model máy bắt buộc" value={props.pinnedModelId ?? ''}
           slotProps={{ select: { renderValue: value => models.find(m => m.id === value)?.name ?? 'Model không còn phù hợp' } }}
           helperText={models.find(m => m.id === props.pinnedModelId) ? `${models.find(m => m.id === props.pinnedModelId)!.approvedMachineCount} máy đang hoạt động` : undefined}
-          disabled={options.isFetching || options.isError} error={!options.isFetching && !selectedValid}
-          onChange={e => props.onPinnedModelChange(e.target.value || null)}>
+          disabled={!constraintsValid || checking || options.isError} error={constraintsValid && !checking && !selectedValid}
+          onChange={e => {
+            const id = e.target.value || null
+            props.onPinnedModelChange(id)
+          }}>
           <MenuItem value="">Hệ thống tự chọn máy phù hợp</MenuItem>
           {!selectedValid && <MenuItem value={props.pinnedModelId!}>Model đã chọn không còn phù hợp</MenuItem>}
           {models.map(m => <MenuItem key={m.id} value={m.id}>{m.name} · {m.approvedMachineCount} máy đang hoạt động</MenuItem>)}
         </TextField>
         {!props.pinnedModelId && <Typography variant="body2" color="text.secondary">Chọn một model để lấy báo giá chỉ định, hoặc tắt tùy chọn để hệ thống tự chọn.</Typography>}
-        {!options.isFetching && !selectedValid && <Alert severity="warning">Hãy chọn lại model hoặc tắt chỉ định để tiếp tục. Hệ thống sẽ không tự đổi model.</Alert>}
-        {!options.isFetching && !options.isError && !models.length && <Typography variant="body2" color="text.secondary">
+        {constraintsValid && !checking && !selectedValid && <Alert severity="warning">Hãy chọn lại model hoặc tắt chỉ định để tiếp tục. Hệ thống sẽ không tự đổi model.</Alert>}
+        {constraintsValid && !checking && !options.isError && !models.length && <Typography variant="body2" color="text.secondary">
           Chưa có model đủ điều kiện cho cấu hình này. Bạn vẫn có thể để hệ thống tự chọn máy.
         </Typography>}
       </Stack> : <Typography variant="body2" color="text.secondary">Hệ thống tự chọn máy đáp ứng yêu cầu, không có phụ phí chỉ định.</Typography>}

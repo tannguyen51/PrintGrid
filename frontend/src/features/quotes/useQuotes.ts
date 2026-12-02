@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '../../shared/api/apiClient'
 import type { Quote, QuoteConfigInput, MachineModelOptions, TechRequirements } from './quoteTypes'
@@ -37,15 +38,27 @@ export function useCreateQuote() {
 export function useEligibleModels(input: TechRequirements & {
   modelId: string; materialCode: string; colorCodes: string[]; sizeCode: string; layerHeightMm: number; toleranceMm: number
 }, enabled = true) {
-  return useQuery({
+  const configuration = JSON.stringify(input)
+  const [settledConfiguration, setSettledConfiguration] = useState(configuration)
+  useEffect(() => {
+    const timer = setTimeout(() => setSettledConfiguration(configuration), 300)
+    return () => clearTimeout(timer)
+  }, [configuration])
+  const settled = configuration === settledConfiguration
+  const query = useQuery({
     queryKey: ['eligible-models', input],
-    queryFn: () => apiClient.get<MachineModelOptions>('/quotes/models', {
-      params: input, paramsSerializer: { indexes: null },
+    queryFn: ({ signal }) => apiClient.get<MachineModelOptions>('/quotes/models', {
+      params: input, paramsSerializer: { indexes: null }, signal,
     }).then(r => r.data),
-    enabled: enabled && !!input.modelId,
+    enabled: enabled && !!input.modelId && settled,
+    retry: (failureCount, error) => {
+      const status = (error as { response?: { status?: number } }).response?.status
+      return (status == null || status >= 500) && failureCount < 2
+    },
     staleTime: 0,
     refetchOnWindowFocus: true,
   })
+  return { ...query, isChecking: enabled && !!input.modelId && (!settled || query.isFetching) }
 }
 
 export interface PlaceOrderInput {

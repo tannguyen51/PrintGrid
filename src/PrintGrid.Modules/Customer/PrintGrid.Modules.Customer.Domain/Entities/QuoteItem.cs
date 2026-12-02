@@ -62,6 +62,24 @@ public class QuoteItem : Entity<Guid>
 
     private QuoteItem() { }
 
+    internal void ApplyCalculation(QuoteItem calculated)
+    {
+        Quantity = calculated.Quantity;
+        UnitPrice = Money.Of(calculated.UnitPrice.Amount, calculated.UnitPrice.Currency);
+        EstimatedPrintMinutes = calculated.EstimatedPrintMinutes;
+        EstimatedMaterialGrams = calculated.EstimatedMaterialGrams;
+        MaterialCostAmount = calculated.MaterialCostAmount;
+        MachineTimeCostAmount = calculated.MachineTimeCostAmount;
+        CalculationJson = calculated.CalculationJson;
+        BatchTotalAmount = calculated.BatchTotalAmount;
+        QuotedMachineId = calculated.QuotedMachineId;
+        ProfileId = calculated.ProfileId;
+        ProfileVersion = calculated.ProfileVersion;
+        SurchargePinchCoef = calculated.SurchargePinchCoef;
+        AlternativePriceVnd = calculated.AlternativePriceVnd;
+        AlternativeDeliveryDate = calculated.AlternativeDeliveryDate;
+    }
+
     internal static QuoteItem Create(
         Guid quoteId,
         Guid modelId,
