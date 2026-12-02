@@ -512,20 +512,7 @@ export default function OrderConfigPage() {
               onPinnedModelChange={id => { setRequestedPinnedModelId(id); setPinnedModelId(id); setConfigurationError(null) }} onValidityChange={setMachineSelectionValid} />
 
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2.5} alignItems="center">
-              <TextField
-                label="Số lượng"
-                type="number"
-                slotProps={{ htmlInput: { min: 1, max: 100 } }}
-                value={quantity}
-                disabled={!canConfigureQuote}
-                onChange={event => {
-                  const value = Number(event.target.value)
-                  if (!Number.isFinite(value)) return
-                  setConfigurationError(null)
-                  setOptionQuantities(previous => ({ ...previous, [configKey]: Math.min(100, Math.max(1, Math.floor(value))) }))
-                }}
-                sx={{ width: { xs: '100%', sm: 160 } }}
-              />
+              <Typography variant="body2" color="text.secondary">Báo giá cho 1 sản phẩm. Điều chỉnh số lượng tại bảng giá sau khi có kết quả.</Typography>
               <Box sx={{ flex: 1 }} />
               <Button
                 variant="contained"

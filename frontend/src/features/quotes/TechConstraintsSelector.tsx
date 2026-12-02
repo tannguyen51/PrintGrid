@@ -25,8 +25,8 @@ function DecimalRequirementField({ label, value, max, helperText, onChange }: {
     }} />
 }
 
-export default function TechConstraintsSelector({ value, onValueChange }: {
-  value: TechRequirements; onValueChange: (next: TechRequirements) => void
+export default function TechConstraintsSelector({ value, onValueChange, colorCount = 1 }: {
+  value: TechRequirements; onValueChange: (next: TechRequirements) => void; colorCount?: number
 }) {
   function number(key: keyof TechRequirements, text: string) {
     onValueChange({ ...value, [key]: text === '' ? undefined : Number(text) })
@@ -37,12 +37,14 @@ export default function TechConstraintsSelector({ value, onValueChange }: {
     </Typography>
     <Grid container spacing={2}>
       <Grid size={{ xs: 12, sm: 6 }}><TextField select fullWidth label="Số màu máy cần hỗ trợ"
-        value={value.maxColors ?? ''} onChange={e => number('maxColors', e.target.value)}>
+        value={value.maxColors ?? ''} onChange={e => number('maxColors', e.target.value)}
+        helperText={`Sản phẩm có ${colorCount} màu; máy cần hỗ trợ ít nhất ${Math.max(colorCount, value.maxColors ?? 0)} màu.`}>
         <MenuItem value="">Theo số màu sản phẩm</MenuItem>
         {[1, 2, 3, 4].map(n => <MenuItem key={n} value={n}>{n} màu trở lên</MenuItem>)}
       </TextField></Grid>
       <Grid size={{ xs: 12, sm: 6 }}><TextField select fullWidth label="Đường kính đầu phun"
-        value={value.nozzleDiameterMm ?? ''} onChange={e => number('nozzleDiameterMm', e.target.value)}>
+        value={value.nozzleDiameterMm ?? ''} onChange={e => number('nozzleDiameterMm', e.target.value)}
+        helperText="Máy phải có đúng đường kính đầu phun đã chọn.">
         <MenuItem value="">Hệ thống tự chọn</MenuItem>
         {[0.2, 0.4, 0.6].map(n => <MenuItem key={n} value={n}>{n} mm</MenuItem>)}
       </TextField></Grid>
