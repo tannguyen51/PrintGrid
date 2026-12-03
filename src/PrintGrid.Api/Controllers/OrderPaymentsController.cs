@@ -216,8 +216,10 @@ public class OrderPaymentsController(ISender sender, PrintGridDbContext db, IOpt
     {
         var actor = User.GetCustomerId();
         if (actor is null) return Forbid();
-        var reference = string.IsNullOrWhiteSpace(request?.PaymentReference)
-            ? $"MANUAL-{Guid.NewGuid():N}" : request.PaymentReference.Trim();
+        if (string.IsNullOrWhiteSpace(request?.PaymentReference))
+            return BadRequest(new { message = "Mã tham chiếu giao dịch là bắt buộc." });
+
+        var reference = request.PaymentReference.Trim();
         var key = string.IsNullOrWhiteSpace(request?.IdempotencyKey) ? reference : request.IdempotencyKey.Trim();
 
         var existing = await db.Set<FinancialTransaction>().AsNoTracking()
@@ -240,7 +242,7 @@ public class OrderPaymentsController(ISender sender, PrintGridDbContext db, IOpt
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var before = await db.Set<PrintGrid.Modules.Customer.Domain.Entities.Order>().AsNoTracking()
             .Where(x => x.Id == orderId).Select(x => x.PaidAmount).SingleOrDefaultAsync(cancellationToken);
-        var result = await sender.Send(new MarkOrderPaidCommand(orderId, request?.Amount), cancellationToken);
+        var result = await sender.Send(new MarkOrderPaidCommand(orderId, request?.Amount, reference), cancellationToken);
         if (result.IsFailure) return ToError(result.Error);
         var applied = result.Value.PaidAmount - before;
         db.Set<FinancialTransaction>().Add(FinancialTransaction.Create(orderId, "Receipt", applied, "VND",

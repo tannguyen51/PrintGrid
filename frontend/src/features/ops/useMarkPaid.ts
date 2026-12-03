@@ -6,10 +6,9 @@ import { PENDING_PAYMENTS_KEY } from './usePendingPayments'
 export interface MarkPaidInput {
   orderId: string
   amount: number
-  /** Optional bank-transfer reference shown to ops; the backend may ignore it for now. */
-  paymentReference?: string
+  /** Required bank-transfer/SEPay reference used for reconciliation and idempotency. */
+  paymentReference: string
 }
-
 /**
  * POST /orders/{orderId}/mark-paid (Ops) — record a received deposit/settlement.
  * The order is confirmed once the deposit threshold is covered.

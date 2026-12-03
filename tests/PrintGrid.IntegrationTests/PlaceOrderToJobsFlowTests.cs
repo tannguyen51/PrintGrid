@@ -158,7 +158,7 @@ public class PlaceOrderToJobsFlowTests : IAsyncLifetime
         var payment = await InScope(async sp =>
         {
             var sender = sp.GetRequiredService<ISender>();
-            var result = await sender.Send(new MarkOrderPaidCommand(order.Id, order.DepositAmount));
+            var result = await sender.Send(new MarkOrderPaidCommand(order.Id, order.DepositAmount, "TEST-DEPOSIT-001"));
             result.IsSuccess.Should().BeTrue(result.Error.Message);
             return result.Value;
         });
