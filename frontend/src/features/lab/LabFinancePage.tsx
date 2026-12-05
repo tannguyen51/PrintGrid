@@ -37,8 +37,6 @@ export default function LabFinancePage() {
   const report = useLabFinance({ from: from || undefined, to: to || undefined,
     scope: 'all', search: search || undefined, paymentStatus, page: page + 1, pageSize }, !invalidRange)
   const summary = invalidRange || report.isError ? undefined : report.data?.summary
-  const labRate = report.data?.labRate ?? .7
-  const hubRate = report.data?.hubRate ?? .3
   const cards = [
     { label: 'Job đã nghiệm thu', value: summary ? number(summary.completedJobs) : '—', hint: 'Đã hoàn tất kiểm tra tại Hub', icon: <Inventory2Outlined />, color: 'primary.main' },
     { label: 'Sản phẩm đã thực hiện', value: summary ? number(summary.completedProducts) : '—', hint: 'Theo số lượng của các job đã nghiệm thu', icon: <Inventory2Outlined />, color: 'primary.main' },
@@ -79,30 +77,6 @@ export default function LabFinancePage() {
           <Typography sx={{ fontSize: '1.55rem', fontWeight: 800, my: .75, overflowWrap: 'anywhere' }}>{invalidRange || report.isError ? '—' : card.value}</Typography>
           <Typography variant="body2" color="text.secondary">{card.hint}</Typography>
         </Paper>)}
-      </Box>
-
-      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1.4fr 1fr' }, gap: 2 }}>
-        <Paper variant="outlined" sx={{ p: 3, borderRadius: 3 }}>
-          <Typography variant="h6" fontWeight={800}>Chia doanh thu theo hợp đồng</Typography>
-          <Stack direction="row" justifyContent="space-between" sx={{ mt: 2, mb: 1 }}>
-            <Typography fontWeight={700} color="primary.main">Lab {labRate * 100}%</Typography>
-            <Typography fontWeight={700} color="warning.main">Hub {hubRate * 100}%</Typography>
-          </Stack>
-          <Box sx={{ display: 'flex', height: 14, borderRadius: 2, overflow: 'hidden', mb: 2 }} aria-label="Lab nhận 70%, Hub nhận 30%">
-            <Box sx={{ width: `${labRate * 100}%`, bgcolor: 'primary.main' }} /><Box sx={{ flex: 1, bgcolor: 'warning.main' }} />
-          </Box>
-          <Typography variant="body2">Giá trị job = giá trị dòng đơn đã chốt × số lượng job / số lượng dòng đơn.</Typography>
-          <Typography variant="body2" sx={{ mt: .75 }}>Lab được hưởng = giá trị job × {labRate * 100}% − khấu trừ. Hub được hưởng {hubRate * 100}%.</Typography>
-          {summary && <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
-            Phần Lab trước khấu trừ: {money(summary.labGrossAmount)} · Khấu trừ: {money(summary.deductions)} · Phần Hub: {money(summary.hubAmount)}.
-          </Typography>}
-        </Paper>
-        <Paper variant="outlined" sx={{ p: 3, borderRadius: 3 }}>
-          <Typography variant="h6" fontWeight={800}>Tỷ lệ tiền Lab đã nhận</Typography>
-          <Typography sx={{ fontSize: '2rem', fontWeight: 800, my: 1 }}>{!invalidRange && summary ? `${number(summary.collectionRate)}%` : '—'}</Typography>
-          <LinearProgress variant="determinate" value={Math.min(100, summary?.collectionRate ?? 0)} sx={{ height: 10, borderRadius: 2, mb: 2 }} />
-          <Typography variant="body2" color="text.secondary">Tiền đã nhận / tổng thu nhập Lab sau khấu trừ × 100%. Tỷ lệ này thay đổi theo việc thanh toán; tỷ lệ hợp đồng luôn là 70% / 30%.</Typography>
-        </Paper>
       </Box>
 
       {!!summary?.pendingSyncJobs && <Alert severity="info">Có {summary.pendingSyncJobs} job đã nghiệm thu đang chờ Ops đối soát. Thu nhập của các job này đã được tính vào tổng và số còn phải trả.</Alert>}
