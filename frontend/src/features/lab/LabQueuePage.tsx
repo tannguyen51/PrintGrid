@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { colorGroupNumber } from '../../shared/threeMf/colorGroups'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -56,6 +56,30 @@ const FAILURE_REASONS = [
   'Hết vật liệu trong lúc in',
   'Khác',
 ]
+
+function ProofPhotoPreview({ file, index }: { file: File; index: number }) {
+  const imageRef = useRef<HTMLImageElement>(null)
+
+  useEffect(() => {
+    const url = URL.createObjectURL(file)
+    if (imageRef.current) imageRef.current.src = url
+    return () => URL.revokeObjectURL(url)
+  }, [file])
+
+  return (
+    <Box sx={{ minWidth: 0 }}>
+      <Box
+        component="img"
+        ref={imageRef}
+        alt={`Ảnh bằng chứng QC ${index + 1}: ${file.name}`}
+        sx={{ width: '100%', height: 140, objectFit: 'contain', display: 'block', borderRadius: 1.5, border: '1px solid', borderColor: 'divider' }}
+      />
+      <Typography variant="caption" color="text.secondary" noWrap title={file.name} sx={{ display: 'block', mt: 0.5 }}>
+        {file.name}
+      </Typography>
+    </Box>
+  )
+}
 
 /**
  * Download the job's model file (FR-LAB-004: the lab prints the customer's file).
@@ -558,9 +582,16 @@ export default function LabQueuePage() {
             />
           </Button>
           {proofPhotos.length > 0 && (
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-              Đã chọn {proofPhotos.length} ảnh
-            </Typography>
+            <Box sx={{ mt: 1 }}>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                Đã chọn {proofPhotos.length} ảnh
+              </Typography>
+              <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 1.5 }}>
+                {proofPhotos.map((file, index) => (
+                  <ProofPhotoPreview key={index} file={file} index={index} />
+                ))}
+              </Box>
+            </Box>
           )}
           <TextField
             label="Vật liệu thực tế (gram)"
