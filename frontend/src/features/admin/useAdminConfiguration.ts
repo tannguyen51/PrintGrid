@@ -52,7 +52,7 @@ export function useCreateCommercialConfiguration() {
   return useMutation({
     mutationFn: async (body: { name: string; changeSummary: string; parameters: CommercialParameters }) =>
       (await apiClient.post<CommercialConfiguration>('/admin/commercial-configurations', body)).data,
-    onSuccess: () => client.invalidateQueries({ queryKey: configurationKeys.commercial }),
+    onSuccess: () => { client.invalidateQueries({ queryKey: configurationKeys.commercial }); client.invalidateQueries({ queryKey: ['printing-catalog'] }) },
   })
 }
 
@@ -61,7 +61,11 @@ export function useActivateCommercialConfiguration() {
   return useMutation({
     mutationFn: async ({ id, scheduledActivationAtUtc }: { id: string; scheduledActivationAtUtc?: string }) =>
       (await apiClient.post<CommercialConfiguration>(`/admin/commercial-configurations/${id}/activate`, { scheduledActivationAtUtc })).data,
-    onSuccess: () => client.invalidateQueries({ queryKey: configurationKeys.commercial }),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: configurationKeys.commercial })
+      client.invalidateQueries({ queryKey: ['printing-catalog'] })
+      client.invalidateQueries({ queryKey: ['pricing'] })
+    },
   })
 }
 
@@ -74,7 +78,7 @@ export function useSaveCatalogItem() {
   return useMutation({
     mutationFn: async ({ type, code, ...body }: { type: string; code: string; name: string; description?: string; unitRate?: number; isPremium: boolean; properties: Record<string, unknown>; isDeprecated: boolean }) =>
       (await apiClient.put<CatalogItem>(`/admin/catalog-items/${encodeURIComponent(type)}/${encodeURIComponent(code)}`, body)).data,
-    onSuccess: () => client.invalidateQueries({ queryKey: configurationKeys.catalog }),
+    onSuccess: () => { client.invalidateQueries({ queryKey: configurationKeys.catalog }); client.invalidateQueries({ queryKey: ['printing-catalog'] }); client.invalidateQueries({ queryKey: ['pricing'] }) },
   })
 }
 
@@ -82,6 +86,6 @@ export function useDeleteCatalogItem() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: ({ type, code }: { type: string; code: string }) => apiClient.delete(`/admin/catalog-items/${encodeURIComponent(type)}/${encodeURIComponent(code)}`),
-    onSuccess: () => client.invalidateQueries({ queryKey: configurationKeys.catalog }),
+    onSuccess: () => { client.invalidateQueries({ queryKey: configurationKeys.catalog }); client.invalidateQueries({ queryKey: ['printing-catalog'] }) },
   })
 }

@@ -43,6 +43,18 @@ public sealed class CommercialConfigurationTests
     }
 
     [Fact]
+    public void ParametersValidator_AcceptsSeparateColorRatesAndProfilesForMaterialVariants()
+    {
+        var parameters = ValidParameters() with
+        {
+            ColorPricePerKg = new Dictionary<string, decimal> { ["PLA-SILK:GOLD"] = 450_000m, ["PETG-CF:BLACK"] = 600_000m },
+            ReferenceProfileIds = new Dictionary<string, Guid> { ["PLA-SILK:0.2"] = Guid.NewGuid() }
+        };
+        var result = new CommercialParametersValidator().Validate(parameters);
+        result.IsValid.Should().BeTrue();
+    }
+
+    [Fact]
     public void ParametersValidator_RejectsIncompleteWeightsAndOutOfRangeValues()
     {
         var invalid = ValidParameters() with
@@ -67,7 +79,7 @@ public sealed class CommercialConfigurationTests
     }
 
     [Fact]
-    public async Task CreateHandler_RejectsMaterialTablesThatDoNotMatchTheActiveCatalog()
+    public async Task CreateHandler_CanChangeCommercialSettingsWithoutSynchronizingMaterialPrices()
     {
         var repository = Substitute.For<IAdminConfigurationRepository>();
         repository.GetCatalogAsync(SharedCatalogTypes.Material, false, Arg.Any<CancellationToken>())
@@ -79,14 +91,13 @@ public sealed class CommercialConfigurationTests
         };
         var handler = new CommercialConfigurationHandlers(repository);
 
-        var action = () => handler.Handle(
+        repository.GetNextConfigurationVersionAsync(Arg.Any<CancellationToken>()).Returns(5);
+        var result = await handler.Handle(
             new CreateCommercialConfigurationCommand("v2", parameters, "Thiếu ABS", Guid.NewGuid()),
             CancellationToken.None);
 
-        await action.Should().ThrowAsync<ValidationException>()
-            .WithMessage("*bao phủ đúng các vật liệu*");
-        await repository.DidNotReceive().AddConfigurationAsync(
-            Arg.Any<CommercialConfigurationVersion>(), Arg.Any<CancellationToken>());
+        result.VersionNumber.Should().Be(5);
+        await repository.DidNotReceive().GetCatalogAsync(Arg.Any<string?>(), Arg.Any<bool>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]

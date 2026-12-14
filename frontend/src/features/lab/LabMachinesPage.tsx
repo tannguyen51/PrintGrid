@@ -1381,6 +1381,7 @@ export default function LabMachinesPage() {
                 <Grid size={{ xs: 12, sm: 6 }}>
                   <TextField
                     label="Vật liệu hỗ trợ (phân cách dấu phẩy)"
+                    helperText="Khai báo từng dòng bằng mã riêng, ví dụ PLA, PLA-SILK, PLA-MATTE, PETG-HF."
                     value={machineForm.materials}
                     onChange={(e) => {
                       const val = e.target.value
@@ -1499,6 +1500,7 @@ export default function LabMachinesPage() {
                           fullWidth
                           required
                           label="Mã vật liệu profile"
+                          helperText="Dùng đúng mã dòng nhựa, ví dụ PLA-SILK."
                           value={inlineProposal.materialCode}
                           onChange={(e) => setInlineProposal((p) => ({ ...p, materialCode: e.target.value }))}
                         />

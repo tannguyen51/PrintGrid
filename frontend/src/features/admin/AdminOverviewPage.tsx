@@ -64,6 +64,7 @@ export function AdminOverviewPage() {
   const publishedSamples = (samples.data ?? []).filter((sample) => sample.isPublished).length
   const activeConfiguration = commercial.data?.find((config) => config.status === 'Active')
   const resources = [
+    { label: 'Vật liệu & giá', hint: 'Thêm vật liệu & điều chỉnh đơn giá', count: catalog.data?.filter(item => item.catalogType === 'Material').length, loading: catalog.isLoading, icon: <CategoryRounded />, href: '/admin/materials' },
     { label: 'Danh mục dùng chung', hint: 'Vật liệu, màu sắc & công nghệ', count: catalog.data?.length, loading: catalog.isLoading, icon: <CategoryRounded />, href: '/admin/catalogs' },
     { label: 'Bộ kiểm chất lượng', hint: 'Tiêu chuẩn nghiệm thu theo cấp', count: checklists.data?.length, loading: checklists.isLoading, icon: <FactCheckRounded />, href: '/admin/qc-knowledge' },
     { label: 'Danh mục lỗi QC', hint: 'Mã lỗi dùng tại các Hub', count: defects.data?.length, loading: defects.isLoading, icon: <FactCheckRounded />, href: '/admin/qc-knowledge' },

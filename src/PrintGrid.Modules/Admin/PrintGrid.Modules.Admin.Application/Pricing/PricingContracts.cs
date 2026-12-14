@@ -75,7 +75,8 @@ public sealed class PricingQueryHandlers(
         var policy = await pricing.GetActiveAsync(cancellationToken);
         var set = policy.Pricing;
         var active = await repository.GetActiveConfigurationAsync(cancellationToken);
-        var catalog = await repository.GetCatalogAsync(SharedCatalogTypes.Material, includeDeprecated: false, cancellationToken);
+        var catalogRevisions = await repository.GetCatalogAsync(SharedCatalogTypes.Material, includeDeprecated: true, cancellationToken);
+        var catalog = catalogRevisions.Where(item => !item.IsDeprecated).ToList();
 
         var materials = catalog
             .Where(item => set.PricePerGram.ContainsKey(item.Code))
@@ -103,7 +104,7 @@ public sealed class PricingQueryHandlers(
 
         return new PublicPricingDto(
             set.Version,
-            active?.ActivatedAtUtc ?? active?.CreatedAtUtc,
+            EffectiveAt(active, catalogRevisions),
             Samples.PublicPricing.ReferenceVolumeCm3,
             ReferenceHeightMm,
             Samples.PublicPricing.ReferenceInfillPercent,
@@ -116,7 +117,8 @@ public sealed class PricingQueryHandlers(
         var policy = await pricing.GetActiveAsync(cancellationToken);
         var set = policy.Pricing;
         var active = await repository.GetActiveConfigurationAsync(cancellationToken);
-        var catalog = await repository.GetCatalogAsync(SharedCatalogTypes.Material, includeDeprecated: false, cancellationToken);
+        var catalogRevisions = await repository.GetCatalogAsync(SharedCatalogTypes.Material, includeDeprecated: true, cancellationToken);
+        var catalog = catalogRevisions.Where(item => !item.IsDeprecated).ToList();
         var catalogByCode = catalog.ToDictionary(item => item.Code, StringComparer.OrdinalIgnoreCase);
 
         var materials = set.PricePerGram
@@ -140,7 +142,7 @@ public sealed class PricingQueryHandlers(
         {
             return new PricingDetailDto(
                 set.Version,
-                active?.ActivatedAtUtc ?? active?.CreatedAtUtc,
+                EffectiveAt(active, catalogRevisions),
                 set.PricePerPrintHour,
                 Samples.PublicPricing.ReferenceVolumeCm3,
                 ReferenceHeightMm,
@@ -175,7 +177,7 @@ public sealed class PricingQueryHandlers(
 
         return new PricingDetailDto(
             set.Version,
-            active?.ActivatedAtUtc ?? active?.CreatedAtUtc,
+            EffectiveAt(active, catalogRevisions),
             set.PricePerPrintHour,
             Samples.PublicPricing.ReferenceVolumeCm3,
             ReferenceHeightMm,
@@ -194,4 +196,11 @@ public sealed class PricingQueryHandlers(
 
     /// <summary>Reference part the public page quotes: 50 cm³, 40 mm tall (≈ a 40 mm cube).</summary>
     public const decimal ReferenceHeightMm = 40m;
+
+    private static DateTime? EffectiveAt(CommercialConfigurationVersion? active, IReadOnlyList<SharedCatalogItem> catalog)
+    {
+        var commercialAt = active?.ActivatedAtUtc ?? active?.CreatedAtUtc;
+        var materialAt = catalog.Count > 0 ? catalog.Max(item => item.CreatedAtUtc) : (DateTime?)null;
+        return commercialAt > materialAt ? commercialAt : materialAt;
+    }
 }

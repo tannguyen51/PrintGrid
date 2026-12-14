@@ -8,6 +8,24 @@ namespace PrintGrid.UnitTests.Admin;
 
 public sealed class SharedCatalogTests
 {
+    [Theory]
+    [InlineData("{\"familyCode\":123}")]
+    [InlineData("{\"familyCode\":\"PLA invalid\"}")]
+    [InlineData("{\"brand\":[]}")]
+    [InlineData("[]")]
+    [InlineData("{\"colorPricePerKg\":[]}")]
+    [InlineData("{\"colorPricePerKg\":{\"GOLD\":0}}")]
+    [InlineData("{\"colorPricePerKg\":{\"bad color\":450000}}")]
+    [InlineData("{\"availableColorCodes\":[]}")]
+    [InlineData("{\"availableColorCodes\":[\"BLACK\",\"BLACK\"]}")]
+    [InlineData("{\"availableColorCodes\":[\"bad color\"]}")]
+    public void MaterialProperties_RejectMalformedClassification(string json)
+    {
+        var command = new SaveSharedCatalogItemCommand("Material", "PLA-SILK", "PLA Silk", null, 450m,
+            false, JsonDocument.Parse(json).RootElement.Clone(), false, Guid.NewGuid());
+        new SaveSharedCatalogItemValidator().Validate(command).IsValid.Should().BeFalse();
+    }
+
     [Fact]
     public void CatalogItem_NormalizesValuesAndCanBeSuperseded()
     {

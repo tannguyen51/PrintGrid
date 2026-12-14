@@ -1,3 +1,5 @@
+import { materialFamily } from '../../shared/materialCatalog'
+
 export interface ResolvedProfileTemplateInput {
   machineName: string
   widthMm: number
@@ -24,7 +26,7 @@ const MATERIAL_DEFAULT_TEMPS: Record<string, { nozzle: number; bed: number }> = 
 
 export function buildSampleResolvedCuraProfileJson(input: ResolvedProfileTemplateInput): string {
   const mat = (input.materialCode || 'PLA').trim().toUpperCase()
-  const defaults = MATERIAL_DEFAULT_TEMPS[mat] ?? { nozzle: 210, bed: 60 }
+  const defaults = MATERIAL_DEFAULT_TEMPS[materialFamily(mat)] ?? { nozzle: 210, bed: 60 }
   const nozzleTemp = input.nozzleTemperatureC ?? defaults.nozzle
   const bedTemp = input.heatedBed ? (input.bedTemperatureC ?? defaults.bed) : 0
   const layerHeight = input.layerHeightMm && input.layerHeightMm > 0 ? input.layerHeightMm : 0.2

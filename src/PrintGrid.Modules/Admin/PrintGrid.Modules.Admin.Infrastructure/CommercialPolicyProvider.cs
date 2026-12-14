@@ -49,8 +49,12 @@ public sealed class CommercialPolicyProvider(PrintGridDbContext context) : IComm
             active = toActivate;
         }
 
+        var materialCatalog = await context.Set<SharedCatalogItem>().AsNoTracking()
+            .Where(x => x.IsCurrent && x.CatalogType == SharedCatalogTypes.Material)
+            .ToListAsync(cancellationToken);
+
         if (active is null)
-            return new CommercialPolicy(PricingParameterSet.Active, 300_000m, 48, new LabScoreParameters());
+            return new CommercialPolicy(MaterialPriceOverlay.Apply(PricingParameterSet.Active, materialCatalog), 300_000m, 48, new LabScoreParameters());
 
         var parameters = JsonSerializer.Deserialize<CommercialParametersDto>(active.ParametersJson, _jsonOptions)!;
         var pricing = new PricingParameterSet(
@@ -69,6 +73,6 @@ public sealed class CommercialPolicyProvider(PrintGridDbContext context) : IComm
             parameters.LabProvisionalWeightK,
             parameters.LabProvisionalThreshold);
 
-        return new CommercialPolicy(pricing, parameters.AutoLaneThreshold, parameters.QuoteValidityHours, labScoreParameters);
+        return new CommercialPolicy(MaterialPriceOverlay.Apply(pricing, materialCatalog), parameters.AutoLaneThreshold, parameters.QuoteValidityHours, labScoreParameters);
     }
 }

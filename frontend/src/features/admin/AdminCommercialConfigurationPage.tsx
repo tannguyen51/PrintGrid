@@ -1,28 +1,18 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Grid, Paper, Stack, TextField, Typography } from '@mui/material'
 import { AddRounded, CheckCircleRounded, ScheduleRounded } from '@mui/icons-material'
 import { getApiErrorMessage } from '../../shared/api/apiError'
-import { type CommercialConfiguration, type CommercialParameters, useActivateCommercialConfiguration, useCatalogItems, useCommercialConfigurations, useCreateCommercialConfiguration } from './useAdminConfiguration'
+import { type CommercialConfiguration, type CommercialParameters, useActivateCommercialConfiguration, useCommercialConfigurations, useCreateCommercialConfiguration } from './useAdminConfiguration'
 import { ClientPaginationBar } from '../../shared/components/ClientPaginationBar'
-
-const defaults: CommercialParameters = {
-  materialRates: { PLA: 470, PETG: 575, ABS: 520, TPU: 680, RESIN: 1550 },
-  materialDensities: { PLA: 1.24, PETG: 1.27, ABS: 1.04, TPU: 1.21, RESIN: 1.1 },
-  pricePerPrintHour: 94500, hubHandlingFee: 25000, platformMarginPercent: 12,
-  prioritySurchargePercent: 20, autoLaneThreshold: 300000, quoteValidityHours: 48,
-  assignmentWeights: { time: 0.3, load: 0.2, quality: 0.2, cost: 0.15, logistics: 0.15 },
-  maxBatchSize: 100, schedulingTimeBudgetSeconds: 30, slaRiskThresholdHours: 24,
-  labProvisionalBaseScore: 0.5, labProvisionalWeightK: 5, labProvisionalThreshold: 10,
-}
+import { DEFAULT_COMMERCIAL_PARAMETERS as defaults } from './commercialDefaults'
 
 export default function AdminCommercialConfigurationPage() {
   const query = useCommercialConfigurations(); const create = useCreateCommercialConfiguration(); const activate = useActivateCommercialConfiguration()
-  const catalog = useCatalogItems()
   const [open, setOpen] = useState(false); const [name, setName] = useState(''); const [summary, setSummary] = useState('')
   const active = query.data?.find(x => x.status === 'Active')
   const [params, setParams] = useState<CommercialParameters>(defaults)
   const [error, setError] = useState('')
-  const [colorRates, setColorRates] = useState('{}')
   const [referenceProfiles, setReferenceProfiles] = useState('{}')
   const [activateDialog, setActivateDialog] = useState<{ open: boolean; id: string; item: CommercialConfiguration } | null>(null)
   const [scheduledLocal, setScheduledLocal] = useState('')
@@ -30,33 +20,23 @@ export default function AdminCommercialConfigurationPage() {
   const [pageSize, setPageSize] = useState(10)
   const configurationRows = query.data ?? []
   const visibleConfigurations = configurationRows.slice(page * pageSize, page * pageSize + pageSize)
-  const materials = useMemo(() => Object.keys(params.materialRates), [params.materialRates])
   const startCreate = () => {
-    const next = active ? structuredClone(active.parameters) : structuredClone(defaults)
-    for (const material of (catalog.data ?? []).filter(x => x.catalogType === 'Material' && !x.isDeprecated)) {
-      next.materialRates[material.code] = material.unitRate ?? next.materialRates[material.code] ?? 1
-      const density = typeof material.properties.density === 'number' ? material.properties.density : undefined
-      next.materialDensities[material.code] = density ?? next.materialDensities[material.code] ?? 1
+    if (!query.data) {
+      setError('Chưa tải xong cấu hình thương mại. Vui lòng thử lại.'); return
     }
-    const activeCodes = new Set((catalog.data ?? []).filter(x => x.catalogType === 'Material' && !x.isDeprecated).map(x => x.code))
-    if (activeCodes.size) { for (const code of Object.keys(next.materialRates)) if (!activeCodes.has(code)) { delete next.materialRates[code]; delete next.materialDensities[code] } }
-    setName(''); setSummary(''); setParams(next); setColorRates(JSON.stringify(next.colorPricePerKg ?? {}, null, 2));
+    const next: CommercialParameters = structuredClone(active?.parameters ?? defaults)
+    setName(''); setSummary(''); setParams(next);
     setReferenceProfiles(JSON.stringify(next.referenceProfileIds ?? {}, null, 2)); setError(''); setOpen(true)
   }
   const number = (key: keyof CommercialParameters, value: string) => setParams(p => ({ ...p, [key]: Number(value) }))
   const save = async () => { try {
-    let rates: Record<string, number>
-    try { rates = JSON.parse(colorRates) } catch { setError('Bảng giá màu phải là JSON hợp lệ.'); return }
-    if (!rates || Array.isArray(rates) || typeof rates !== 'object' || Object.entries(rates).some(([key, value]) => !/^[A-Z0-9_]+:[A-Z0-9_]+$/.test(key) || typeof value !== 'number' || value <= 0)) {
-      setError('Mỗi đơn giá màu phải có khóa VẬT_LIỆU:MÀU và số tiền đồng/kg lớn hơn 0.'); return
-    }
     let references: Record<string, string>
     try { references = JSON.parse(referenceProfiles) } catch { setError('Danh sách profile tham chiếu phải là JSON hợp lệ.'); return }
     if (!references || Array.isArray(references) || typeof references !== 'object' || Object.entries(references).some(([key, value]) =>
-      !/^[A-Z0-9_]+:0\.[0-9]{1,3}$/.test(key) || typeof value !== 'string' || !/^[0-9a-f-]{36}$/i.test(value))) {
+      !/^[A-Z0-9_-]+:0\.[0-9]{1,3}$/.test(key) || typeof value !== 'string' || !/^[0-9a-f-]{36}$/i.test(value))) {
       setError('Profile tham chiếu dùng khóa VẬT_LIỆU:CHIỀU_CAO_LỚP và ID profile hợp lệ.'); return
     }
-    await create.mutateAsync({ name, changeSummary: summary, parameters: { ...params, colorPricePerKg: rates, referenceProfileIds: references } }); setOpen(false)
+    await create.mutateAsync({ name, changeSummary: summary, parameters: { ...params, referenceProfileIds: references } }); setOpen(false)
   } catch (e) { setError(getApiErrorMessage(e, 'Không thể tạo phiên bản.')) } }
   const doActivate = async () => {
     if (!activateDialog) return
@@ -74,11 +54,12 @@ export default function AdminCommercialConfigurationPage() {
   return <Box className="admin-page">
     <Box className="admin-page-body">
     <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} justifyContent="space-between" alignItems={{ xs: 'stretch', sm: 'center' }} mb={3}>
-      <Stack direction="row" spacing={1.5} alignItems="center"><Box><Typography variant="h1">Giá bán & vật liệu</Typography><Typography color="text.secondary">Admin và Ops có thể tạo phiên bản giá mới; chỉ phiên bản được kích hoạt áp dụng cho báo giá mới.</Typography></Box></Stack>
-      <Button variant="contained" startIcon={<AddRounded />} onClick={startCreate}>Tạo phiên bản</Button>
+      <Stack direction="row" spacing={1.5} alignItems="center"><Box><Typography variant="h1">Cấu hình thương mại</Typography><Typography color="text.secondary">Quản lý phiên bản thông số tính giá. Đơn giá vật liệu được cập nhật tại trang Vật liệu &amp; giá.</Typography></Box></Stack>
+      <Button variant="contained" startIcon={<AddRounded />} onClick={startCreate} disabled={query.isPending || query.isError}>Tạo phiên bản</Button>
     </Stack>
     {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
     {query.isError && <Alert severity="error" sx={{ mb: 2 }} action={<Button onClick={() => { void query.refetch() }}>Thử lại</Button>}>Không tải được cấu hình thương mại.</Alert>}
+    <Alert severity="info" sx={{ mb: 2 }} action={<Button component={Link} to="/admin/materials">Vật liệu &amp; giá</Button>}>Giá vật liệu được lưu và có hiệu lực riêng tại trang Vật liệu &amp; giá. Các phiên bản ở đây quản lý phí giờ máy, phí Hub và các hệ số thương mại.</Alert>
     {!query.isLoading && !query.isError && !query.data?.length && <Paper variant="outlined" sx={{ p: 5, textAlign: 'center' }}><Typography fontWeight={650}>Chưa có phiên bản cấu hình</Typography><Typography color="text.secondary" sx={{ mt: 1 }}>Chọn “Tạo phiên bản” để thiết lập cấu hình thương mại đầu tiên.</Typography></Paper>}
     {query.isLoading ? <CircularProgress /> : <Stack spacing={2}>{visibleConfigurations.map(item => <Paper key={item.id} variant="outlined" sx={{ p: 2.5, borderRadius: 3 }}>
       <Stack direction={{ xs: 'column', md: 'row' }} justifyContent="space-between" gap={2}>
@@ -90,20 +71,12 @@ export default function AdminCommercialConfigurationPage() {
         {item.status === 'Draft' && <Button variant="outlined" startIcon={<ScheduleRounded />} disabled={activate.isPending} onClick={() => setActivateDialog({ open: true, id: item.id, item })}>Kích hoạt / Hẹn giờ</Button>}
       </Stack>
       <Grid container spacing={2} mt={1}>{[['Giá giờ máy', item.parameters.pricePerPrintHour], ['Phí xử lý hub', item.parameters.hubHandlingFee], ['Biên nền tảng', `${item.parameters.platformMarginPercent}%`], ['Hiệu lực báo giá', `${item.parameters.quoteValidityHours} giờ`], ['Kích thước lô tối đa', item.parameters.maxBatchSize], ['Ngưỡng rủi ro SLA', `${item.parameters.slaRiskThresholdHours} giờ`]].map(([label, value]) => <Grid key={String(label)} size={{ xs: 6, md: 2 }}><Typography variant="caption" color="text.secondary">{label}</Typography><Typography fontWeight={700}>{typeof value === 'number' ? value.toLocaleString('vi-VN') : value}</Typography></Grid>)}</Grid>
-      <Box mt={2}>
-        <Typography variant="caption" color="text.secondary">Đơn giá vật liệu bán cho khách</Typography>
-        <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" mt={0.75}>
-          {Object.entries(item.parameters.materialRates).sort(([left], [right]) => left.localeCompare(right)).map(([code, rate]) =>
-            <Chip key={code} size="small" label={`${code}: ${rate.toLocaleString('vi-VN')} đ/g`} />)}
-        </Stack>
-      </Box>
     </Paper>)}</Stack>}
     {!query.isLoading && configurationRows.length > 0 && <ClientPaginationBar count={configurationRows.length} page={page} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(0) }} />}
 
     <Dialog open={open} onClose={() => setOpen(false)} maxWidth="md" fullWidth><DialogTitle>Tạo phiên bản cấu hình mới</DialogTitle><DialogContent><Stack spacing={2} mt={1}>
       {error && <Alert severity="error">{error}</Alert>}<TextField label="Tên phiên bản" value={name} onChange={e => setName(e.target.value)} required /><TextField label="Mô tả thay đổi" value={summary} onChange={e => setSummary(e.target.value)} multiline minRows={2} required />
       <Typography fontWeight={750}>Thông số giá</Typography><Grid container spacing={2}><Grid size={{ xs: 12, md: 4 }}><TextField fullWidth type="number" label="Giá mỗi giờ máy" value={params.pricePerPrintHour} onChange={e => number('pricePerPrintHour', e.target.value)} /></Grid><Grid size={{ xs: 12, md: 4 }}><TextField fullWidth type="number" label="Phí xử lý hub" value={params.hubHandlingFee} onChange={e => number('hubHandlingFee', e.target.value)} /></Grid><Grid size={{ xs: 12, md: 4 }}><TextField fullWidth type="number" label="Biên nền tảng (%)" value={params.platformMarginPercent} onChange={e => number('platformMarginPercent', e.target.value)} /></Grid><Grid size={{ xs: 12, md: 4 }}><TextField fullWidth type="number" label="Phụ phí ưu tiên (%)" value={params.prioritySurchargePercent} onChange={e => number('prioritySurchargePercent', e.target.value)} /></Grid><Grid size={{ xs: 12, md: 4 }}><TextField fullWidth type="number" label="Ngưỡng tự duyệt" value={params.autoLaneThreshold} onChange={e => number('autoLaneThreshold', e.target.value)} /></Grid><Grid size={{ xs: 12, md: 4 }}><TextField fullWidth type="number" label="Hiệu lực báo giá (giờ)" value={params.quoteValidityHours} onChange={e => number('quoteValidityHours', e.target.value)} /></Grid></Grid>
-      <Typography fontWeight={750}>Đơn giá vật liệu / gram</Typography><Grid container spacing={2}>{materials.map(code => <Grid key={code} size={{ xs: 6, md: 4 }}><TextField fullWidth type="number" label={code} value={params.materialRates[code]} onChange={e => setParams(p => ({ ...p, materialRates: { ...p.materialRates, [code]: Number(e.target.value) } }))} /></Grid>)}</Grid>
       <Typography fontWeight={750}>Báo giá theo slicer</Typography>
       <Typography variant="body2" color="text.secondary">Chi phí sản xuất = vật liệu có hao hụt + giờ máy đã hiệu chỉnh + chuẩn bị bàn. Dự phòng lỗi = chi phí sản xuất × tỷ lệ lỗi × tỷ lệ hoàn thành khi lỗi / (1 − tỷ lệ lỗi). Cộng đánh bóng và phí Hub mỗi sản phẩm, sau đó nhân hệ số chỉ định model nếu có và làm tròn. Đơn giá bán dùng chung cho mạng lưới.</Typography>
       <Grid container spacing={2}>
@@ -124,8 +97,7 @@ export default function AdminCommercialConfigurationPage() {
       </Grid>
       <TextField label="Profile tham chiếu theo vật liệu / chất lượng (JSON)" multiline minRows={3}
         value={referenceProfiles} onChange={e => setReferenceProfiles(e.target.value)}
-        helperText={'Ví dụ {"PLA:0.2":"ID profile"}. Để trống dùng profile đã duyệt đầu tiên phù hợp; profile được lưu cùng báo giá.'} />
-      <TextField label="Giá từng màu (JSON, đồng/kg)" multiline minRows={4} value={colorRates} onChange={e => setColorRates(e.target.value)} helperText={'Ví dụ: {"PLA:BLUE":300000,"PLA:WHITE":290000,"PLA:RED":310000,"PLA:GRAY":300000}'} />
+        helperText={'Ví dụ {"PLA-SILK:0.2":"ID profile"}. Mỗi dòng nhựa dùng profile đã duyệt riêng; profile được lưu cùng báo giá.'} />
       <Typography fontWeight={750}>Giới hạn vận hành</Typography><Grid container spacing={2}><Grid size={{ xs: 12, md: 4 }}><TextField fullWidth type="number" label="Kích thước lô tối đa" value={params.maxBatchSize} onChange={e => number('maxBatchSize', e.target.value)} /></Grid><Grid size={{ xs: 12, md: 4 }}><TextField fullWidth type="number" label="Ngân sách lập lịch (giây)" value={params.schedulingTimeBudgetSeconds} onChange={e => number('schedulingTimeBudgetSeconds', e.target.value)} /></Grid><Grid size={{ xs: 12, md: 4 }}><TextField fullWidth type="number" label="Ngưỡng rủi ro SLA (giờ)" value={params.slaRiskThresholdHours} onChange={e => number('slaRiskThresholdHours', e.target.value)} /></Grid></Grid>
       <Typography fontWeight={750}>Trọng số gán việc</Typography>
       <Grid container spacing={2}>

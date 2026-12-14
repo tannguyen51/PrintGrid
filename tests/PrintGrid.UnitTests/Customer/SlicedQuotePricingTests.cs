@@ -7,6 +7,40 @@ namespace PrintGrid.UnitTests.Customer;
 public class SlicedQuotePricingTests
 {
     [Fact]
+    public void VariantUsesItsOwnColorRateWithoutTakingTheFamilyRate()
+    {
+        var rates = Rates with
+        {
+            ColorPricePerKg = new Dictionary<string, decimal> { ["PLA:GOLD"] = 300000, ["PLA-SILK:GOLD"] = 450000 },
+            PricePerGram = new Dictionary<string, decimal> { ["PLA"] = 300, ["PLA-SILK"] = 500 },
+            MaterialWasteRate = 0
+        };
+        var slice = new QuoteSliceResult([new("GOLD", 100)], 60);
+        SlicedQuotePricing.Calculate(rates, "PLA", 1, slice, false).MaterialAmount.Should().Be(30000);
+        SlicedQuotePricing.Calculate(rates, "PLA-SILK", 1, slice, false).MaterialAmount.Should().Be(45000);
+    }
+
+    [Fact]
+    public void MaterialColorsUseIndividualRatesAndUnconfiguredColorUsesBaseRate()
+    {
+        var rates = Rates with
+        {
+            ColorPricePerKg = new Dictionary<string, decimal>
+            {
+                ["PLA-SILK:GOLD"] = 450000,
+                ["PLA-SILK:BLACK"] = 380000,
+                ["PLA:GOLD"] = 300000
+            },
+            PricePerGram = new Dictionary<string, decimal> { ["PLA"] = 300, ["PLA-SILK"] = 350 },
+            MaterialWasteRate = 0
+        };
+        var slice = new QuoteSliceResult([new("GOLD", 100), new("BLACK", 100), new("WHITE", 100)], 60);
+        var result = SlicedQuotePricing.Calculate(rates, "PLA-SILK", 1, slice, false);
+        result.Colors.Select(color => color.PricePerKg).Should().Equal(450000m, 380000m, 350000m);
+        result.MaterialAmount.Should().Be(118000m);
+    }
+
+    [Fact]
     public void Resolved_extruder_settings_follow_customer_layer_and_infill_overrides()
     {
         var stack = System.Text.Json.Nodes.JsonNode.Parse("""

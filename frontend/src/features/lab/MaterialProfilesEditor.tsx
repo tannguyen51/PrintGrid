@@ -58,7 +58,7 @@ export default function MaterialProfilesEditor({ materials, value, onChange, onM
           <Box sx={{ display: 'grid', placeItems: 'center', width: 40, height: 40, flexShrink: 0, borderRadius: 2, bgcolor: '#F1EEFF', color: 'primary.main' }}><CodeRounded /></Box>
           <Box>
             <Typography fontWeight={750}>Cấu hình vật liệu</Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>Tất cả cấu hình của máy trong một file JSON.</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>Tất cả cấu hình của máy trong một file JSON. Mỗi dòng nhựa dùng mã riêng, ví dụ PLA, PLA-SILK, PETG-HF.</Typography>
           </Box>
         </Stack>
         <Button variant="contained" disableElevation startIcon={<AutoFixHighRounded />} sx={{ alignSelf: { xs: 'stretch', sm: 'center' }, flexShrink: 0, borderRadius: 2, py: 1 }}
@@ -143,7 +143,7 @@ export default function MaterialProfilesEditor({ materials, value, onChange, onM
         value={value[material]?.settingsJson ?? ''}
         onChange={(event) => onChange({ ...value, [material]: { ...value[material], settingsJson: event.target.value } })} />
     </Stack>)}
-    <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1.65 }}>Khung mẫu là cấu hình tham khảo. Kiểm tra và điều chỉnh thông số in thực tế cho từng vật liệu trước khi gửi Admin duyệt.</Typography>
+    <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1.65 }}>Khung mẫu là cấu hình tham khảo theo nhóm nhựa. Kiểm tra và điều chỉnh thông số thực tế cho từng dòng nhựa và hãng trước khi gửi Admin duyệt.</Typography>
     </Stack>
     </Box>
   </Stack>

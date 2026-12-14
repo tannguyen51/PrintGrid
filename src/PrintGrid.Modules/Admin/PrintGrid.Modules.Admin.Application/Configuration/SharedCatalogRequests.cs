@@ -24,6 +24,53 @@ public sealed class SaveSharedCatalogItemValidator : AbstractValidator<SaveShare
         RuleFor(x => x.Description).MaximumLength(1000);
         RuleFor(x => x.UnitRate).GreaterThanOrEqualTo(0).When(x => x.UnitRate.HasValue);
         RuleFor(x => x.ActorId).NotEmpty();
+        RuleFor(x => x.Properties).Custom((properties, context) =>
+        {
+            if (properties.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined) return;
+            if (properties.ValueKind != JsonValueKind.Object)
+            {
+                context.AddFailure("Thuộc tính danh mục phải là một đối tượng JSON.");
+                return;
+            }
+            if (!context.InstanceToValidate.CatalogType.Equals(SharedCatalogTypes.Material, StringComparison.OrdinalIgnoreCase)) return;
+            foreach (var key in new[] { "familyCode", "variant", "brand" })
+            {
+                if (!properties.TryGetProperty(key, out var value)) continue;
+                if (value.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(value.GetString())
+                    || value.GetString()!.Length > (key == "familyCode" ? 32 : 120))
+                    context.AddFailure($"Thuộc tính {key} của vật liệu không hợp lệ.");
+                else if (key == "familyCode" && !System.Text.RegularExpressions.Regex.IsMatch(value.GetString()!, "^[A-Za-z0-9_-]+$"))
+                    context.AddFailure("Mã nhóm nhựa chỉ dùng chữ, số, gạch ngang hoặc gạch dưới.");
+            }
+            if (properties.TryGetProperty("availableColorCodes", out var availableColors))
+            {
+                if (availableColors.ValueKind != JsonValueKind.Array || availableColors.GetArrayLength() is < 1 or > 64)
+                    context.AddFailure("Vật liệu cần có từ 1 đến 64 màu được chọn.");
+                else
+                {
+                    var codes = new HashSet<string>(StringComparer.Ordinal);
+                    foreach (var color in availableColors.EnumerateArray())
+                    {
+                        var code = color.ValueKind == JsonValueKind.String ? color.GetString() : null;
+                        if (code is null || !System.Text.RegularExpressions.Regex.IsMatch(code, "^[A-Z0-9_-]{1,32}$")
+                            || !codes.Add(code))
+                            context.AddFailure("Mã màu của vật liệu phải hợp lệ và không trùng nhau.");
+                    }
+                }
+            }
+            if (properties.TryGetProperty("colorPricePerKg", out var colorPrices))
+            {
+                if (colorPrices.ValueKind != JsonValueKind.Object)
+                    context.AddFailure("Bảng giá theo màu phải là một đối tượng JSON.");
+                else foreach (var color in colorPrices.EnumerateObject())
+                {
+                    if (!System.Text.RegularExpressions.Regex.IsMatch(color.Name, "^[A-Z0-9_-]{1,32}$")
+                        || color.Value.ValueKind != JsonValueKind.Number
+                        || !color.Value.TryGetDecimal(out var rate) || rate <= 0)
+                        context.AddFailure($"Giá màu {color.Name} phải là số đồng/kg lớn hơn 0.");
+                }
+            }
+        });
     }
 }
 

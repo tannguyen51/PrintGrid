@@ -36,6 +36,7 @@ const AdminUsersPage = lazy(() => import('../features/admin/AdminUsersPage'))
 const AdminAuditLogPage = lazy(() => import('../features/admin/AdminAuditLogPage'))
 const AdminCommercialConfigurationPage = lazy(() => import('../features/admin/AdminCommercialConfigurationPage'))
 const AdminSharedCatalogPage = lazy(() => import('../features/admin/AdminSharedCatalogPage'))
+const AdminMaterialsPage = lazy(() => import('../features/admin/AdminMaterialsPage'))
 const AdminQcKnowledgePage = lazy(() => import('../features/admin/AdminQcKnowledgePage'))
 const AdminLabApprovalPage = lazy(() => import('../features/admin/AdminLabApprovalPage'))
 const AdminCuraProfilesPage = lazy(() => import('../features/admin/AdminCuraProfilesPage'))
@@ -402,6 +403,10 @@ export function AppRoutes() {
         <Route
           path="/admin/catalogs"
           element={<ProtectedRoute allowedRoles={['Admin']}><AdminSharedCatalogPage /></ProtectedRoute>}
+        />
+        <Route
+          path="/admin/materials"
+          element={<ProtectedRoute allowedRoles={['Admin']}><AdminMaterialsPage /></ProtectedRoute>}
         />
         <Route
           path="/admin/samples"

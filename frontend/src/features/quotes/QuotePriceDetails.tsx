@@ -3,12 +3,13 @@ import { Accordion, AccordionDetails, AccordionSummary, Box, Divider, FormContro
 import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded'
 import { AddRounded, RemoveRounded } from '@mui/icons-material'
 import type { Quote } from './quoteTypes'
-import { colorGroupNumber, PRINT_COLORS } from '../../shared/threeMf/colorGroups'
+import { colorGroupNumber } from '../../shared/threeMf/colorGroups'
 import { normalizeMaterialColor } from '../../shared/materialColors'
+import { catalogColors, materialLabel } from '../../shared/materialCatalog'
+import { usePrintingCatalog } from '../../shared/usePrintingCatalog'
 import { toUnitQuote } from './repeatQuote'
 
 const fmt = (amount: number) => amount.toLocaleString('vi-VN')
-const colorLabel = (code: string) => PRINT_COLORS.find(color => color.code === normalizeMaterialColor(code))?.label ?? 'Màu khác'
 
 interface Props {
   quote: Quote
@@ -23,6 +24,9 @@ interface Props {
 
 export function QuotePriceDetails({ quote, collapsibleDetails = false, unitQuote, optionQuantities,
   onQuantityChange, onOptionChange, checking = false, showMachineOptions = true }: Props) {
+  const catalog = usePrintingCatalog()
+  const colors = catalogColors(catalog.data?.colors)
+  const colorLabel = (code: string) => colors.find(color => color.code === normalizeMaterialColor(code))?.label ?? code
   const hubReadyDate = quote.estimatedHubReadyDate || quote.promisedDeliveryDate
   const parsedHubDate = hubReadyDate ? new Date(hubReadyDate.includes('T') ? hubReadyDate : `${hubReadyDate}T00:00:00`) : null
   const hubDateLabel = parsedHubDate && Number.isFinite(parsedHubDate.getTime())
@@ -56,7 +60,7 @@ export function QuotePriceDetails({ quote, collapsibleDetails = false, unitQuote
       const calculation = item.calculation
       return <Box key={item.id}>
         <Stack spacing={1}>
-          <Row label="Vật liệu / màu" value={`${item.materialCode} · ${calculation?.colors.map(c => colorLabel(c.colorCode)).join(', ') ?? colorLabel(item.colorCode)}`} />
+          <Row label="Dòng nhựa / màu" value={`${materialLabel(item.materialCode, catalog.data?.materials)} · ${calculation?.colors.map(c => colorLabel(c.colorCode)).join(', ') ?? colorLabel(item.colorCode)}`} />
           {calculation?.colorAssignments?.map((assignment, index) => <Row key={assignment.groupId}
             label={`Nhóm màu gốc ${colorGroupNumber(assignment.groupId, index + 1)}`}
             value={colorLabel(assignment.colorCode)} />)}
