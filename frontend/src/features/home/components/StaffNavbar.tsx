@@ -86,6 +86,7 @@ const MORE: Partial<Record<Role, NavLink[]>> = {
     { label: 'Yêu cầu thiết kế', href: '/ops/design-requests' },
   ],
   Admin: [
+    { label: 'Vật liệu & giá', href: '/admin/materials' },
     { label: 'Người dùng & phân quyền', href: '/admin/users' },
     { label: 'Kho tri thức QC', href: '/admin/qc-knowledge' },
     { label: 'Cấu hình thương mại', href: '/admin/commercial-configurations' },

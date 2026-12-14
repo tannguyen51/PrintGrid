@@ -27,6 +27,7 @@ const GROUPS: { label: string; items: AdminSection[] }[] = [
     { label: 'Profile & duyệt máy', href: '/admin/cura-profiles', icon: <TuneRounded /> },
   ] },
   { label: 'Dữ liệu & chất lượng', items: [
+    { label: 'Vật liệu & giá', href: '/admin/materials', icon: <CategoryRounded /> },
     { label: 'Danh mục dùng chung', href: '/admin/catalogs', icon: <CategoryRounded /> },
     { label: 'Kho mẫu 3D', href: '/admin/samples', icon: <ViewInArRounded /> },
     { label: 'Kho tri thức QC', href: '/admin/qc-knowledge', icon: <FactCheckRounded /> },

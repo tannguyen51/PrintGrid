@@ -1,6 +1,5 @@
 using System.Text.Json;
 using FluentValidation;
-using FluentValidation.Results;
 using MediatR;
 using PrintGrid.Modules.Admin.Domain.Entities;
 using PrintGrid.Modules.Admin.Domain.Repositories;
@@ -35,10 +34,10 @@ public sealed class CommercialParametersValidator : AbstractValidator<Commercial
         RuleFor(x => x.MinPinMachines).InclusiveBetween(3, 1000);
         RuleFor(x => x.MinPinLabs).InclusiveBetween(2, 1000);
         RuleFor(x => x.ReferenceProfileIds).Must(x => x is null || x.All(p =>
-            System.Text.RegularExpressions.Regex.IsMatch(p.Key, "^[A-Z0-9_]+:0\\.[0-9]{1,3}$") && p.Value != Guid.Empty))
+            System.Text.RegularExpressions.Regex.IsMatch(p.Key, "^[A-Z0-9_-]+:0\\.[0-9]{1,3}$") && p.Value != Guid.Empty))
             .WithMessage("Profile tham chiếu dùng khóa VẬT_LIỆU:CHIỀU_CAO_LỚP và ID profile hợp lệ.");
         RuleFor(x => x.ColorPricePerKg).Must(x => x is null || x.All(p =>
-            System.Text.RegularExpressions.Regex.IsMatch(p.Key, "^[A-Z0-9_]+:[A-Z0-9_]+$") && p.Value > 0))
+            System.Text.RegularExpressions.Regex.IsMatch(p.Key, "^[A-Z0-9_-]+:[A-Z0-9_-]+$") && p.Value > 0))
             .WithMessage("Đơn giá màu dùng khóa VẬT_LIỆU:MÀU và đơn vị đồng/kg.");
         RuleFor(x => x.HubHandlingFee).GreaterThanOrEqualTo(0);
         RuleFor(x => x.PlatformMarginPercent).InclusiveBetween(0, 100);
@@ -81,15 +80,6 @@ public sealed class CommercialConfigurationHandlers(IAdminConfigurationRepositor
 
     public async Task<CommercialConfigurationDto> Handle(CreateCommercialConfigurationCommand request, CancellationToken cancellationToken)
     {
-        var materials = await repository.GetCatalogAsync(SharedCatalogTypes.Material, false, cancellationToken);
-        var expectedCodes = materials.Select(x => x.Code).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var rateCodes = request.Parameters.MaterialRates.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var densityCodes = request.Parameters.MaterialDensities.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        if (!expectedCodes.SetEquals(rateCodes) || !expectedCodes.SetEquals(densityCodes))
-            throw new ValidationException([new ValidationFailure("Parameters.MaterialRates", "Bảng giá và khối lượng riêng phải bao phủ đúng các vật liệu đang hoạt động trong danh mục dùng chung.")]);
-        if (materials.Any(x => x.UnitRate is not null && request.Parameters.MaterialRates[x.Code] != x.UnitRate.Value))
-            throw new ValidationException([new ValidationFailure("Parameters.MaterialRates", "Đơn giá vật liệu phải khớp với revision hiện hành trong danh mục dùng chung.")]);
-
         var number = await repository.GetNextConfigurationVersionAsync(cancellationToken);
         var entity = CommercialConfigurationVersion.Create(number, request.Name,
             JsonSerializer.Serialize(request.Parameters, _jsonOptions), request.ChangeSummary, request.ActorId);

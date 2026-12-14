@@ -23,7 +23,9 @@ import {
 } from '@mui/material'
 import { ArrowBackRounded, ArrowDownwardRounded, ArrowForwardRounded, PriceCheckRounded } from '@mui/icons-material'
 import type { Quote } from './quoteTypes'
-import { INFILL_OPTIONS, MATERIALS, QUALITY_GRADES, QUOTE_STATUS_LABELS } from './quoteTypes'
+import { INFILL_OPTIONS, QUALITY_GRADES, QUOTE_STATUS_LABELS } from './quoteTypes'
+import { catalogColors, colorsForMaterial, materialFamily, materialLabel } from '../../shared/materialCatalog'
+import { usePrintingCatalog } from '../../shared/usePrintingCatalog'
 import { assignedColors, type ColorGroupAssignment } from '../../shared/threeMf/colorGroups'
 import { normalizeMaterialColor } from '../../shared/materialColors'
 import { OrderColorConfigurator } from './OrderColorConfigurator'
@@ -90,6 +92,15 @@ export default function OrderConfigPage() {
 
   // Config state
   const [material, setMaterial] = useState('PLA')
+  const printingCatalog = usePrintingCatalog()
+  const materials = printingCatalog.data?.materials ?? []
+  const orderableMaterials = materials.filter(item => item.isOrderable)
+  const family = materialFamily(material, materials)
+  const families = [...new Set([family, ...orderableMaterials.map(item => item.familyCode)])].filter(Boolean)
+  const variants = orderableMaterials.filter(item => item.familyCode === family)
+  const materialValid = orderableMaterials.some(item => item.code === material)
+    && !printingCatalog.isError && !printingCatalog.isPending
+  const printColors = colorsForMaterial(materials.find(item => item.code === material), catalogColors(printingCatalog.data?.colors))
   const [fallbackColors, setFallbackColors] = useState<string[]>(['BLACK'])
   const color = fallbackColors[0] ?? 'BLACK'
   const [colorDraft, setColorDraft] = useState(() => ({ modelId, assignments: readColorDraft(modelId) }))
@@ -127,6 +138,19 @@ export default function OrderConfigPage() {
     setColorDraft({ modelId, assignments })
     try { localStorage.setItem(`printgrid:order-colors:${modelId}`, JSON.stringify(assignments)) } catch { /* storage is optional */ }
   }, [modelId])
+  function selectMaterial(code: string) {
+    const allowed = colorsForMaterial(materials.find(item => item.code === code), catalogColors(printingCatalog.data?.colors))
+    const codes = new Set(allowed.map(item => item.code))
+    const first = allowed[0]?.code
+    setMaterial(code)
+    if (!first) return
+    setFallbackColors(previous => {
+      const kept = previous.filter(color => codes.has(color))
+      return kept.length ? kept : [first]
+    })
+    if (colorAssignments.some(item => !codes.has(item.colorCode)))
+      changeColorAssignments(colorAssignments.map(item => codes.has(item.colorCode) ? item : { ...item, colorCode: first }))
+  }
   const quoteStatus = useQuote(requestedQuoteId ?? quote?.id ?? null)
   const restoreConfiguration = useEffectEvent((restored: Quote) => {
     const draft = restoreQuoteDraft(restored)
@@ -303,7 +327,7 @@ export default function OrderConfigPage() {
   }
 
   async function handleGetQuote() {
-    if (!modelId || !machineSelectionValid || !colorMappingValid || pinningEnabled && !requestedPinnedModelId) return
+    if (!modelId || !materialValid || !machineSelectionValid || !colorMappingValid || pinningEnabled && !requestedPinnedModelId) return
     const quoteModelId = pinningEnabled ? requestedPinnedModelId : null
     const submittedConfig = JSON.stringify([...configuration, quoteModelId])
     const submittedPinnedConfig = quoteModelId ? JSON.stringify([...configuration, quoteModelId]) : null
@@ -439,21 +463,37 @@ export default function OrderConfigPage() {
 
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2.5}>
               <FormControl fullWidth>
-                <InputLabel>Vật liệu</InputLabel>
-                <Select value={material} label="Vật liệu" onChange={(e) => setMaterial(e.target.value)}>
-                  {MATERIALS.map((m) => (
-                    <MenuItem key={m.code} value={m.code}>{m.label} — {m.desc}</MenuItem>
-                  ))}
+                <InputLabel>Nhóm nhựa</InputLabel>
+                <Select value={family} label="Nhóm nhựa" disabled={printingCatalog.isPending || printingCatalog.isError}
+                  onChange={e => {
+                    const options = orderableMaterials.filter(item => item.familyCode === e.target.value)
+                    const next = options.find(item => item.code === e.target.value) ?? options[0]
+                    if (next) selectMaterial(next.code)
+                  }}>
+                  {families.map(code => <MenuItem key={code} value={code}>{code}</MenuItem>)}
+                </Select>
+              </FormControl>
+              <FormControl fullWidth>
+                <InputLabel>Dòng nhựa</InputLabel>
+                <Select value={material} label="Dòng nhựa" disabled={printingCatalog.isPending || printingCatalog.isError} onChange={e => selectMaterial(e.target.value)}>
+                  {!variants.some(item => item.code === material) && <MenuItem value={material} disabled>{materialLabel(material, materials)} · Chưa mở bán</MenuItem>}
+                  {variants.map(item => <MenuItem key={item.code} value={item.code}>{item.name}{item.brand ? ` · ${item.brand}` : ''}</MenuItem>)}
                 </Select>
               </FormControl>
 
             </Stack>
 
-            <OrderColorConfigurator key={modelId} url={modelFile.url} format={(model?.fileFormat ?? '').toUpperCase()}
+            {printingCatalog.isPending && <Typography variant="body2" role="status">Đang tải các dòng nhựa…</Typography>}
+            {printingCatalog.isError && <Alert severity="error" action={<Button onClick={() => void printingCatalog.refetch()}>Thử lại</Button>}>Không tải được danh mục vật liệu.</Alert>}
+            {printingCatalog.isSuccess && !materialValid && <Alert severity="warning">Dòng nhựa đang chọn chưa có bảng giá hoạt động. Vui lòng chọn dòng khác hoặc liên hệ PrintGrid.</Alert>}
+            {materials.find(item => item.code === material)?.description && <Typography variant="body2" color="text.secondary">{materials.find(item => item.code === material)?.description}</Typography>}
+
+            {printingCatalog.isSuccess && <OrderColorConfigurator key={`${modelId}:${material}`} url={modelFile.url} format={(model?.fileFormat ?? '').toUpperCase()}
+              printColors={printColors}
               failed={modelFile.failed || modelQuery.isError || !!model && !model.hasFile}
               assignments={colorAssignments} singleColor={color} onChange={changeColorAssignments}
               fallbackColors={fallbackColors} onFallbackColorsChange={setFallbackColors}
-              onSingleColorChange={code => setFallbackColors([code])} onValidityChange={setColorMappingValid} />
+              onSingleColorChange={code => setFallbackColors([code])} onValidityChange={setColorMappingValid} />}
 
             <FormControl fullWidth>
               <InputLabel>Kích thước</InputLabel>
@@ -518,7 +558,7 @@ export default function OrderConfigPage() {
                 color="primary"
                 size="large"
                 onClick={handleGetQuote}
-                disabled={createQuote.isPending || !machineSelectionValid || !colorMappingValid}
+                disabled={createQuote.isPending || !materialValid || !machineSelectionValid || !colorMappingValid}
                 sx={{ flexShrink: 0, whiteSpace: 'nowrap', minHeight: 48, px: 3, width: { xs: '100%', sm: 'auto' } }}
               >
                 {createQuote.isPending ? 'Đang phân tích…' : 'Nhận báo giá'}

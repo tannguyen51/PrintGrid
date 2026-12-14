@@ -17,6 +17,18 @@ const sample = (materialCode) => buildSampleResolvedCuraProfileJson({
   extruderCount: 1, maximumColorSlots: 1, materialCode,
 })
 
+test('variant templates keep separate profile identities while starting from their family settings', () => {
+  const standard = JSON.parse(sample('PETG'))
+  const variant = JSON.parse(sample('PETG-HF'))
+  assert.equal(variant['extruder.0'].material_print_temperature, standard['extruder.0'].material_print_temperature)
+  variant['extruder.0'].material_print_temperature = 245
+  const drafts = { PETG: { settingsJson: JSON.stringify(standard) }, 'PETG-HF': { settingsJson: JSON.stringify(variant) } }
+  const imported = parseMaterialProfileBundle(serializeMaterialProfileBundle(drafts))
+  assert.deepEqual(Object.keys(imported), ['PETG', 'PETG-HF'])
+  assert.equal(JSON.parse(imported.PETG.settingsJson)['extruder.0'].material_print_temperature, 235)
+  assert.equal(JSON.parse(imported['PETG-HF'].settingsJson)['extruder.0'].material_print_temperature, 245)
+})
+
 test('one file round-trips all seven material configurations and their distinct settings', () => {
   const drafts = Object.fromEntries(DEFAULT_PROFILE_MATERIALS.map((material) => [material, { settingsJson: sample(material) }]))
   const text = serializeMaterialProfileBundle(drafts)

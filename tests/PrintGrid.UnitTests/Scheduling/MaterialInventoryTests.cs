@@ -4,6 +4,23 @@ namespace PrintGrid.UnitTests.Scheduling;
 
 public class MaterialInventoryTests
 {
+    [Fact]
+    public void VariantsOfTheSameFamilyAndColorHaveIndependentStockAndReservations()
+    {
+        var lab = Lab.Onboard("Lab", "HCM", 1);
+        lab.SetMaterialStock("PLA", "GOLD", 100m);
+        lab.SetMaterialStock("PLA-SILK", "GOLD", 200m);
+        lab.SetMaterialStock("PLA-MATTE", "GOLD", 300m);
+        var job = Guid.NewGuid();
+        lab.ReserveMaterial(job, "PLA-SILK", "GOLD", 50m);
+        lab.SettleMaterial(job, 48m);
+
+        lab.MaterialStocks.Single(x => x.MaterialCode == "PLA").AvailableGrams.Should().Be(100m);
+        lab.MaterialStocks.Single(x => x.MaterialCode == "PLA-SILK").AvailableGrams.Should().Be(152m);
+        lab.MaterialStocks.Single(x => x.MaterialCode == "PLA-MATTE").AvailableGrams.Should().Be(300m);
+        lab.MaterialStocks.Should().OnlyContain(x => x.ReservedGrams == 0);
+    }
+
     [Theory]
     [InlineData("SIGNALRED", "RED")]
     [InlineData("GREY", "GRAY")]

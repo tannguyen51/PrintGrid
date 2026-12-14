@@ -1,4 +1,5 @@
 import { MATERIAL_COLORS, normalizeMaterialColor } from '../materialColors'
+import type { PrintingColor } from '../materialCatalog'
 
 export interface ModelColorGroup {
   id: string
@@ -26,12 +27,12 @@ export function nearestPrintColor(hex: string) {
   }).code
 }
 
-export function initializeAssignments(groups: ModelColorGroup[], saved: ColorGroupAssignment[]) {
+export function initializeAssignments(groups: ModelColorGroup[], saved: ColorGroupAssignment[], colors: readonly PrintingColor[] = PRINT_COLORS) {
   return groups.map(group => {
     const savedCode = saved.find(a => a.groupId === group.id)?.colorCode
     const colorCode = savedCode ? normalizeMaterialColor(savedCode) : undefined
     return { groupId: group.id, originalColorHex: group.originalColorHex,
-      colorCode: PRINT_COLORS.some(c => c.code === colorCode) ? colorCode! : nearestPrintColor(group.originalColorHex) }
+      colorCode: colors.some(c => c.code === colorCode) ? colorCode! : nearestPrintColor(group.originalColorHex) }
   })
 }
 
