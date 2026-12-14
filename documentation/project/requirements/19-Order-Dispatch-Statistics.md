@@ -1,5 +1,13 @@
 # Đặt hàng, điều phối số lượng và thống kê đơn
 
+## Tiếp nhận model và phiếu yêu cầu trước báo giá
+
+- Khách chọn file, điền mục đích sử dụng, số lượng, kích thước/đơn vị, vật liệu, màu, yêu cầu bề mặt/kỹ thuật và thời gian mong muốn. Những thông số chưa xác định có thể ghi cần Ops tư vấn; số lượng phải là số nguyên dương.
+- Bấm **Gửi Ops duyệt** tải file và gửi phiếu vào hàng đợi model Pending. Mỗi phiếu gắn với một model; đây là yêu cầu đầu vào, chưa phải đơn hàng thanh toán.
+- Nội dung phiếu hiện lưu trong Description của model, tối đa 2000 ký tự. Ops đọc đầy đủ nội dung cùng file, duyệt hoặc từ chối có lý do. Các trường này là yêu cầu khách đề nghị, chưa phải cấu hình sản xuất hoặc ngày giao đã cam kết.
+- Khách sửa nội dung phiếu thì trạng thái duyệt được đặt lại Pending, xóa kết quả duyệt hiện hành. Các cổng kiểm tra model đã duyệt ở bước báo giá/đặt hàng tiếp tục áp dụng.
+- Phiếu không tự điền cấu hình báo giá; cần đối chiếu yêu cầu và cấu hình ở bước báo giá tiếp theo. Model cũ chưa có phiếu vẫn được hiển thị rõ cho Ops.
+
 Các quy tắc triển khai từ góp ý mentor ngày 19/11/2026.
 
 ## BR-ORDER-ADDRESS-001 — Thông tin đặt hàng

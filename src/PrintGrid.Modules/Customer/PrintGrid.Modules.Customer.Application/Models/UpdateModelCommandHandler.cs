@@ -15,6 +15,9 @@ public class UpdateModelCommandHandler(IModelRepository models, IUnitOfWork unit
         if (model is null)
             return Result.Failure<ModelDto>(Error.NotFound("Model", command.ModelId));
 
+        if (string.IsNullOrWhiteSpace(command.Description) || command.Description.Trim().Length > 2000)
+            return Result.Failure<ModelDto>(Error.Validation("Phiếu yêu cầu là bắt buộc và tối đa 2000 ký tự."));
+
         model.UpdateDetails(
             command.Name,
             command.Description,

@@ -9,6 +9,19 @@ namespace PrintGrid.UnitTests.Customer;
 
 public class ModelModerationTests
 {
+    [Fact]
+    public async Task Upload_without_request_is_rejected_before_persistence()
+    {
+        var models = Substitute.For<IModelRepository>();
+        var unitOfWork = Substitute.For<IUnitOfWork>();
+        var handler = new UploadModelCommandHandler(models, unitOfWork);
+        var result = await handler.Handle(new UploadModelCommand(Guid.NewGuid(), "Test", null,
+            "part.stl", "STL", 100, null, "models/part.stl", "abcdef"), CancellationToken.None);
+
+        result.IsFailure.Should().BeTrue();
+        await unitOfWork.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
     private static ModelsEntity NewModel(string? storageKey = "printgrid-models/c/m.stl", long sizeBytes = 1024)
         => ModelsEntity.Create(
             Guid.NewGuid(), "Bình hoa", null, "vase.stl", "STL", sizeBytes,
@@ -61,9 +74,22 @@ public class ModelModerationTests
         var model = NewModel();
         model.Approve(Guid.NewGuid(), DateTime.UtcNow);
 
-        model.UpdateDetails("Tên mới", "mô tả", "vase.stl", "STL", 1024, new[] { "pla" });
+        model.UpdateDetails("Tên mới", null, "vase.stl", "STL", 1024, new[] { "pla" });
 
         model.ReviewStatus.Should().Be(ModelReviewStatus.Approved);
+    }
+
+    [Fact]
+    public void Changing_requirements_resets_approval_and_exposes_new_request_to_ops()
+    {
+        var model = NewModel();
+        model.Approve(Guid.NewGuid(), DateTime.UtcNow);
+        model.UpdateDetails(model.Name, "Số lượng: 2; vật liệu: PLA trắng", model.FileName, model.FileFormat, model.SizeBytes, null);
+
+        model.ReviewStatus.Should().Be(ModelReviewStatus.Pending);
+        model.ReviewedBy.Should().BeNull();
+        model.ReviewedSha256.Should().BeNull();
+        model.Description.Should().Contain("PLA trắng");
     }
 
     [Fact]

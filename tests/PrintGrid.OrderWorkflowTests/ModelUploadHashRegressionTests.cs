@@ -63,7 +63,7 @@ public sealed class ModelUploadHashRegressionTests
         using var source = new MemoryStream(bytes);
         var file = new FormFile(source, 0, bytes.Length, "File", "part." + extension);
 
-        var result = await controller.Upload(new("Test", null, file, null), CancellationToken.None);
+        var result = await controller.Upload(new("Test", "Quantity: 1; material: PLA; dimensions: original", file, null), CancellationToken.None);
 
         result.Should().BeOfType<BadRequestObjectResult>();
         command.Should().NotBeNull();

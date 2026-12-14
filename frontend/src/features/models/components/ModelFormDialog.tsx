@@ -22,6 +22,15 @@ import type { ModelUploadProgress } from '../useModels'
 /** Formats the in-browser viewer can render — 3MF is unzipped by three's 3MFLoader. */
 const PREVIEWABLE_FORMATS = ['STL', 'OBJ', 'GLB', 'GLTF', '3MF']
 const MAX_AUTO_PREVIEW_BYTES = 20 * 1024 * 1024
+const REQUEST_FIELDS = [
+  ['purpose', 'Mục đích sử dụng', 'VD: mô hình trưng bày, chi tiết lắp ráp'],
+  ['quantity', 'Số lượng sản phẩm', 'VD: 2'],
+  ['dimensions', 'Kích thước và đơn vị', 'VD: giữ nguyên file, đơn vị mm; hoặc dài × rộng × cao'],
+  ['material', 'Vật liệu mong muốn', 'VD: PLA; hoặc cần Ops tư vấn'],
+  ['color', 'Màu sắc', 'VD: trắng; hoặc cần Ops tư vấn'],
+  ['finish', 'Bề mặt và yêu cầu kỹ thuật', 'VD: đánh bóng, dung sai lắp ráp; hoặc không yêu cầu thêm'],
+  ['delivery', 'Thời gian mong muốn', 'VD: nhận trước một ngày cụ thể; hoặc linh hoạt'],
+] as const
 
 interface ModelFormDialogProps {
   open: boolean
@@ -53,6 +62,8 @@ function defaultsFor(editing: ThreeDModel | null): ModelFormValues {
  * - Edit mode: edit metadata only.
  */
 export function ModelFormDialog({ open, onClose, editing, onSubmit, submitting, uploadProgress, error }: ModelFormDialogProps) {
+  const [requirements, setRequirements] = useState<Record<string, string>>({})
+  const [requestError, setRequestError] = useState<string | null>(null)
   const [file, setFile] = useState<File | null>(null)
   const [fileError, setFileError] = useState<string | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
@@ -143,6 +154,25 @@ export function ModelFormDialog({ open, onClose, editing, onSubmit, submitting, 
   }
 
   const submit = handleSubmit(async (values: ModelFormValues) => {
+    if (isCreate) {
+      if (REQUEST_FIELDS.some(([key]) => !requirements[key]?.trim())) {
+        setRequestError('Vui lòng điền đủ phiếu yêu cầu. Có thể ghi cần tư vấn nếu chưa xác định.')
+        return
+      }
+      if (!/^[1-9]\d*$/.test(requirements.quantity.trim()) || !Number.isSafeInteger(Number(requirements.quantity))) {
+        setRequestError('Số lượng phải là số nguyên dương.')
+        return
+      }
+      const description = [...REQUEST_FIELDS.map(([key, label]) => `${label}: ${requirements[key].trim()}`),
+        `Ghi chú bổ sung: ${values.description?.trim() || 'Không có'}`].join('\n')
+      if (description.length > 2000) {
+        setRequestError('Tổng nội dung phiếu yêu cầu tối đa 2000 ký tự. Vui lòng rút gọn.')
+        return
+      }
+      setRequestError(null)
+      await onSubmit({ ...values, description }, file ?? undefined)
+      return
+    }
     await onSubmit(values, file ?? undefined)
   })
 
@@ -150,7 +180,7 @@ export function ModelFormDialog({ open, onClose, editing, onSubmit, submitting, 
     <Dialog open={open} onClose={submitting ? undefined : onClose} fullWidth maxWidth="sm"
       PaperProps={{ sx: { bgcolor: 'background.paper', backgroundImage: 'none', border: '1px solid #E8EBF2' } }}>
       <DialogTitle sx={{ color: 'text.primary', fontWeight: 700 }}>
-        {editing ? 'Sửa model' : 'Thêm model mới'}
+        {editing ? 'Sửa phiếu yêu cầu' : 'Gửi model và phiếu yêu cầu'}
       </DialogTitle>
       <DialogContent>
         <Box component="form" id="model-form" onSubmit={submit} noValidate>
@@ -237,11 +267,21 @@ export function ModelFormDialog({ open, onClose, editing, onSubmit, submitting, 
               helperText={errors.name?.message}
             />
 
-            {/* ── Metadata fields shown for file-less create OR edit ── */}
-            {(!isCreate || !file) && (
+            {isCreate && <>
+              <Alert severity="info">Điền yêu cầu rồi gửi model cho Ops xem xét trước khi tiếp tục báo giá.</Alert>
+              {requestError && <Alert severity="error">{requestError}</Alert>}
+              {REQUEST_FIELDS.map(([key, label, placeholder]) => (
+                <TextField key={key} label={label} placeholder={placeholder} required fullWidth
+                  value={requirements[key] ?? ''} disabled={submitting}
+                  onChange={event => setRequirements(current => ({ ...current, [key]: event.target.value }))}
+                  slotProps={{ htmlInput: { maxLength: 400 } }} />
+              ))}
+            </>}
+            {editing && <Alert severity="info">Thay đổi nội dung yêu cầu sẽ gửi lại phiếu cho Ops duyệt.</Alert>}
+            {(
               <>
                 <TextField
-                  label="Mô tả"
+                  label={isCreate ? 'Ghi chú bổ sung' : 'Nội dung phiếu yêu cầu'}
                   placeholder="Mô tả ngắn về model..."
                   fullWidth
                   multiline
@@ -310,7 +350,7 @@ export function ModelFormDialog({ open, onClose, editing, onSubmit, submitting, 
           Hủy
         </Button>
         <Button type="submit" form="model-form" variant="contained" color="primary" disabled={submitting || (isCreate && !file)} startIcon={<SaveRounded />}>
-          {submitting ? (uploadProgress != null && uploadProgress.percent < 100 ? `Đang tải ${uploadProgress.percent}%` : 'Đang lưu…') : isCreate ? 'Tải lên' : 'Lưu thay đổi'}
+          {submitting ? (uploadProgress != null && uploadProgress.percent < 100 ? `Đang tải ${uploadProgress.percent}%` : 'Đang lưu…') : isCreate ? 'Gửi Ops duyệt' : 'Lưu thay đổi'}
         </Button>
       </DialogActions>
     </Dialog>

@@ -247,6 +247,8 @@ public class ModelsController(
     {
         var customerId = User.GetCustomerId();
         if (customerId is null) return Forbid();
+        if (string.IsNullOrWhiteSpace(request.Description) || request.Description.Trim().Length > 2000)
+            return BadRequest(new { error = new { code = "validation_error", message = "Vui lòng điền phiếu yêu cầu, tối đa 2000 ký tự." } });
         if (request.File is null || request.File.Length == 0)
             return BadRequest(new { error = new { code = "validation_error", message = "File is required" } });
 

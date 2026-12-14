@@ -126,7 +126,8 @@ public class Model : AggregateRoot<Guid>
     {
         var normalizedFormat = (fileFormat ?? string.Empty).Trim().ToUpperInvariant();
         // Only a change in file identity (name/format/size of a stored blob) invalidates the
-        // review. Renaming, description and tags do not.
+        // review. Requirement changes also require a new review; renaming and tags do not.
+        var requirementsChanged = !string.Equals(Description, description?.Trim(), StringComparison.Ordinal);
         var fileIdentityChanged = StorageKey is not null &&
             (!string.Equals(FileName, fileName.Trim(), StringComparison.Ordinal) ||
              !string.Equals(FileFormat, normalizedFormat, StringComparison.Ordinal) ||
@@ -145,7 +146,7 @@ public class Model : AggregateRoot<Guid>
             _tags.AddRange(tags.Select(t => t.Trim()).Where(t => t.Length > 0).Distinct());
         }
 
-        if (fileIdentityChanged)
+        if (fileIdentityChanged || requirementsChanged)
             ResetReview();
     }
 

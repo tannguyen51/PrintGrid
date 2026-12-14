@@ -118,7 +118,7 @@ export function ModelDetailDrawer({ model, onClose, onEdit, onDelete, onOrder, o
 
               <Box>
                 <Typography sx={{ fontSize: '0.75rem', fontWeight: 700, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-                  Mô tả
+                    Phiếu yêu cầu gửi Ops
                 </Typography>
                 <Typography color="text.secondary" sx={{ mt: 0.75, whiteSpace: 'pre-wrap' }}>
                   {model.description?.trim() || '—'}

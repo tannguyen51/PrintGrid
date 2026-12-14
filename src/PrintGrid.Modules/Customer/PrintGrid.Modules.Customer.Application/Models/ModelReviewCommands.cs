@@ -19,7 +19,8 @@ public sealed record ModelReviewDto(
     DateTime CreatedAt,
     string ReviewStatus,
     string? ReviewReason,
-    DateTime? ReviewedAtUtc);
+    DateTime? ReviewedAtUtc,
+    string? Description = null);
 
 public record GetModelReviewsQuery(string? Status = "Pending", string? Search = null)
     : IRequest<Result<IReadOnlyList<ModelReviewDto>>>;
@@ -50,7 +51,7 @@ public class GetModelReviewsQueryHandler(IModelRepository models, ICustomerRepos
     internal static ModelReviewDto ToDto(Domain.Entities.Model model, string customerEmail) => new(
         model.Id, model.CustomerId, customerEmail, model.Name, model.FileName, model.FileFormat,
         model.SizeBytes, model.Sha256, model.GeometryStatus.ToString(), model.IsPrintable,
-        model.CreatedAt, model.ReviewStatus.ToString(), model.ReviewReason, model.ReviewedAtUtc);
+        model.CreatedAt, model.ReviewStatus.ToString(), model.ReviewReason, model.ReviewedAtUtc, model.Description);
 }
 
 public class GetModelReviewQueryHandler(IModelRepository models, ICustomerRepository customers)

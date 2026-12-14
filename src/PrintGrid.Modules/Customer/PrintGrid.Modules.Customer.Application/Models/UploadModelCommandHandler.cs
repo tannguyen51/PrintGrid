@@ -11,6 +11,9 @@ public class UploadModelCommandHandler(IModelRepository models, IUnitOfWork unit
 {
     public async Task<Result<ModelDto>> Handle(UploadModelCommand command, CancellationToken cancellationToken)
     {
+        if (string.IsNullOrWhiteSpace(command.Description) || command.Description.Trim().Length > 2000)
+            return Result.Failure<ModelDto>(Error.Validation("Phiếu yêu cầu là bắt buộc và tối đa 2000 ký tự."));
+
         var model = Domain.Entities.Model.Create(
             command.CustomerId,
             command.Name,

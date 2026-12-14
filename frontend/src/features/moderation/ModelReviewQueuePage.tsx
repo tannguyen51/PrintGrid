@@ -84,7 +84,7 @@ export function ModelReviewQueuePage() {
     <Box className="ops-page">
       <Stack spacing={3}>
         <Box>
-          <Typography variant="h1">Kiểm duyệt model</Typography>
+          <Typography variant="h1">Duyệt model và phiếu yêu cầu</Typography>
           <Typography color="text.secondary">
             Duyệt nội dung trước khi model được báo giá và đưa vào sản xuất. File xem tại đây được ghi audit.
           </Typography>
@@ -117,6 +117,7 @@ export function ModelReviewQueuePage() {
                   <TableRow>
                     <TableCell>Model</TableCell>
                     <TableCell>Khách hàng</TableCell>
+                    <TableCell>Phiếu yêu cầu</TableCell>
                     <TableCell>File</TableCell>
                     <TableCell>Hình học</TableCell>
                     <TableCell>Trạng thái</TableCell>
@@ -135,6 +136,11 @@ export function ModelReviewQueuePage() {
                           </Typography>
                         </TableCell>
                         <TableCell>{m.customerEmail || m.customerId.slice(0, 8)}</TableCell>
+                        <TableCell sx={{ minWidth: 280, maxWidth: 420 }}>
+                          <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                            {m.description || 'Model cũ chưa có phiếu yêu cầu.'}
+                          </Typography>
+                        </TableCell>
                         <TableCell>
                           <Typography variant="body2">{m.fileName}</Typography>
                           <Typography variant="caption" color="text.secondary">
@@ -144,7 +150,7 @@ export function ModelReviewQueuePage() {
                         <TableCell>
                           <Typography variant="body2">{m.geometryStatus}</Typography>
                           <Typography variant="caption" color="text.secondary">
-                            {m.isPrintable === false ? 'Không in được' : 'Có thể in'}
+                            {m.isPrintable === false ? 'Không in được' : m.isPrintable === true ? 'Có thể in' : 'Chưa có kết luận'}
                           </Typography>
                         </TableCell>
                         <TableCell>

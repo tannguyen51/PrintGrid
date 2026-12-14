@@ -7,6 +7,7 @@ export interface ModelReview {
   modelId: string
   customerId: string
   customerEmail: string
+  description?: string | null
   name: string
   fileName: string
   fileFormat: string
