@@ -35,6 +35,43 @@ public class OrdersController(ISender sender,
         var status = result.Error.Code == "conflict" ? StatusCodes.Status409Conflict : StatusCodes.Status400BadRequest;
         return StatusCode(status, new { error = new { code = result.Error.Code, message = result.Error.Message } });
     }
+    /// <summary>Cart checkout: delivery dates for several quotes produced and shipped as one order.</summary>
+    [HttpPost("cart/delivery-preview")]
+    [Authorize(Policy = Policies.RequireCustomer)]
+    public async Task<IActionResult> PreviewCartDelivery(CartDeliveryPreviewRequest request, CancellationToken ct)
+    {
+        var customerId = User.GetCustomerId();
+        if (customerId is null) return Forbid();
+        var result = await sender.Send(new PreviewCartDeliveryQuery(customerId.Value, request.QuoteIds ?? [], request.RequestedDeliveryDate), ct);
+        return result.IsSuccess ? Ok(result.Value) : ErrorResult(result.Error);
+    }
+
+    /// <summary>Cart checkout: place one order for several quotes (one payment, one delivery).</summary>
+    [HttpPost("cart")]
+    [Authorize(Policy = Policies.RequireCustomer)]
+    public async Task<IActionResult> PlaceCartOrder([FromBody] PlaceCartOrderRequest request, CancellationToken ct)
+    {
+        var customerId = User.GetCustomerId();
+        if (customerId is null) return Forbid();
+        if (!User.HasClaim(c => c is { Type: "email_verified", Value: "true" }))
+            return StatusCode(403, new { error = new { code = "EMAIL_NOT_VERIFIED", message = "Please verify your email to place an order." } });
+
+        var result = await sender.Send(new PlaceCartOrderCommand(customerId.Value, request.QuoteIds ?? [],
+            request.Street, request.Ward, request.District, request.City, request.PostalCode,
+            request.AcceptTerms, request.RequestedDeliveryDate), ct);
+        return result.IsSuccess
+            ? CreatedAtAction(nameof(PlaceOrder), new { id = result.Value.Id }, result.Value)
+            : ErrorResult(result.Error);
+    }
+
+    private ObjectResult ErrorResult(PrintGrid.SharedKernel.Results.Error error) => StatusCode(error.Code switch
+    {
+        "not_found" => StatusCodes.Status404NotFound,
+        "forbidden" => StatusCodes.Status403Forbidden,
+        "conflict" => StatusCodes.Status409Conflict,
+        _ => StatusCodes.Status400BadRequest
+    }, new { error = new { code = error.Code, message = error.Message } });
+
     [HttpGet]
     [Authorize(Policy = Policies.RequireCustomer)]
     public async Task<IActionResult> GetOrders(CancellationToken cancellationToken)
@@ -212,6 +249,18 @@ public record PlaceOrderRequest(
     DateOnly? RequestedDeliveryDate = null);
 
 public record DeliveryPreviewRequest(Guid QuoteId, DateOnly? RequestedDeliveryDate = null);
+
+public record CartDeliveryPreviewRequest(IReadOnlyList<Guid>? QuoteIds, DateOnly? RequestedDeliveryDate = null);
+
+public record PlaceCartOrderRequest(
+    IReadOnlyList<Guid>? QuoteIds,
+    string Street,
+    string Ward,
+    string District,
+    string City,
+    string PostalCode,
+    bool AcceptTerms,
+    DateOnly? RequestedDeliveryDate = null);
 
 public record ReprintRequestBody(string Reason, string Description, IReadOnlyList<string> Photos);
 

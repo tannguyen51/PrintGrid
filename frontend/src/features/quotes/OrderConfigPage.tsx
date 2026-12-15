@@ -21,7 +21,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
-import { ArrowBackRounded, ArrowDownwardRounded, ArrowForwardRounded, PriceCheckRounded } from '@mui/icons-material'
+import { AddShoppingCartRounded, ArrowBackRounded, ArrowDownwardRounded, ArrowForwardRounded, PriceCheckRounded } from '@mui/icons-material'
 import type { Quote } from './quoteTypes'
 import { INFILL_OPTIONS, QUALITY_GRADES, QUOTE_STATUS_LABELS } from './quoteTypes'
 import { catalogColors, colorsForMaterial, materialFamily, materialLabel } from '../../shared/materialCatalog'
@@ -41,6 +41,7 @@ import type { TechConstraintsValue } from './TechConstraintsSelector'
 import MachinePinningSelector from './MachinePinningSelector'
 import { OrderShippingAddress } from './OrderShippingAddress'
 import type { CustomerAddress } from '../account/accountTypes'
+import { MAX_CART_ITEMS, useCart } from '../cart/cartStore'
 
 function readColorDraft(modelId: string | undefined): ColorGroupAssignment[] {
   try {
@@ -430,6 +431,16 @@ export default function OrderConfigPage() {
     if (!acceptTerms) return 'Vui lòng đồng ý điều khoản dịch vụ để đặt hàng.'
     return null
   })()
+  const cart = useCart()
+  const [cartNotice, setCartNotice] = useState<string | null>(null)
+  const canAddToCart = !!quote && !!modelId && ['Draft', 'Ready'].includes(quote.status) && !expiry?.expired
+    && !updatingConfiguration && !createQuote.isPending && !placeOrder.isPending
+  const inCart = cart.has(quote?.id)
+  function handleAddToCart() {
+    if (!quote || !modelId) return
+    const result = cart.add(quote.id, modelId)
+    setCartNotice(result === 'full' ? `Giỏ hàng đã đủ ${MAX_CART_ITEMS} báo giá. Hãy đặt đơn trước khi thêm tiếp.` : null)
+  }
   const canConfigureQuote = !!unitQuote && ['Draft', 'Ready'].includes(quote?.status ?? unitQuote.status)
     && !expiry?.expired && !createQuote.isPending && !placeOrder.isPending
 
@@ -598,9 +609,18 @@ export default function OrderConfigPage() {
                 {configError && <Alert severity="error">{configError}</Alert>}
                 {quote?.status === 'PendingReview' && <Alert severity="info">Báo giá đã được gửi để duyệt. Đơn chuyển sang bước thanh toán sau khi được duyệt.</Alert>}
                 {quoteStatus.isError && <Alert severity="warning">Không cập nhật được trạng thái báo giá. Vui lòng thử cập nhật lại.</Alert>}
-                {quote && ['Draft', 'Ready'].includes(quote.status) && !expiry?.expired && <Button variant="outlined"
-                  onClick={() => deliveryForm.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-                  endIcon={<ArrowDownwardRounded />}>Nhập thông tin nhận hàng</Button>}
+                {quote && ['Draft', 'Ready'].includes(quote.status) && !expiry?.expired && <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+                  <Button variant="outlined" sx={{ flex: 1 }}
+                    onClick={() => deliveryForm.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                    endIcon={<ArrowDownwardRounded />}>Đặt riêng model này</Button>
+                  {inCart
+                    ? <Button variant="contained" color="success" sx={{ flex: 1 }} onClick={() => navigate('/cart')} endIcon={<ArrowForwardRounded />}>Đã có trong giỏ · Xem giỏ</Button>
+                    : <Button variant="contained" sx={{ flex: 1 }} disabled={!canAddToCart} onClick={handleAddToCart} startIcon={<AddShoppingCartRounded />}>Thêm vào giỏ hàng</Button>}
+                </Stack>}
+                {inCart && <Alert severity="success" action={<Button color="inherit" size="small" onClick={() => navigate('/order/new')}>Chọn model khác</Button>}>
+                  Đã thêm vào giỏ ({cart.count} báo giá). Thêm model khác để đặt chung một đơn, một lần giao hàng.
+                </Alert>}
+                {cartNotice && <Alert severity="warning">{cartNotice}</Alert>}
               </> : <Stack alignItems="center" justifyContent="center" textAlign="center" spacing={2} sx={{ py: 4, flex: 1 }} aria-live="polite">
                 {createQuote.isPending ? <CircularProgress size={36} /> : <PriceCheckRounded sx={{ fontSize: 44, color: 'primary.main' }} />}
                 <Typography fontWeight={650}>{createQuote.isPending ? 'Đang tính báo giá…' : 'Giá in sẽ hiển thị tại đây'}</Typography>

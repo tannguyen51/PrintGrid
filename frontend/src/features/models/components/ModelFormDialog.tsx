@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import {
@@ -40,6 +40,10 @@ interface ModelFormDialogProps {
   submitting: boolean
   uploadProgress?: ModelUploadProgress | null
   error?: string | null
+  /** Create mode: a file chosen elsewhere (guest instant quote), selected as if picked here. */
+  initialFile?: File | null
+  /** Create mode: pre-filled request form fields, keyed like REQUEST_FIELDS. */
+  initialRequirements?: Record<string, string>
 }
 
 function defaultsFor(editing: ThreeDModel | null): ModelFormValues {
@@ -61,8 +65,8 @@ function defaultsFor(editing: ThreeDModel | null): ModelFormValues {
  * - Create mode: pick a real STL/OBJ/3MF/GLB file to upload (name auto-fills from the file).
  * - Edit mode: edit metadata only.
  */
-export function ModelFormDialog({ open, onClose, editing, onSubmit, submitting, uploadProgress, error }: ModelFormDialogProps) {
-  const [requirements, setRequirements] = useState<Record<string, string>>({})
+export function ModelFormDialog({ open, onClose, editing, onSubmit, submitting, uploadProgress, error, initialFile, initialRequirements }: ModelFormDialogProps) {
+  const [requirements, setRequirements] = useState<Record<string, string>>(() => initialRequirements ?? {})
   const [requestError, setRequestError] = useState<string | null>(null)
   const [file, setFile] = useState<File | null>(null)
   const [fileError, setFileError] = useState<string | null>(null)
@@ -152,6 +156,16 @@ export function ModelFormDialog({ open, onClose, editing, onSubmit, submitting, 
       setValue('sizeBytes', next.size, { shouldValidate: true })
     }
   }
+
+  // Select a handed-over file once, after the form reset above has run for this opening.
+  const initialFileApplied = useRef(false)
+  useEffect(() => {
+    if (!open || !initialFile || editing || initialFileApplied.current) return
+    initialFileApplied.current = true
+    handleFileChange(initialFile)
+    // handleFileChange only reads stable form setters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, initialFile, editing])
 
   const submit = handleSubmit(async (values: ModelFormValues) => {
     if (isCreate) {

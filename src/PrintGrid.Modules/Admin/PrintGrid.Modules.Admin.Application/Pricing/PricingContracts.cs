@@ -204,3 +204,67 @@ public sealed class PricingQueryHandlers(
         return commercialAt > materialAt ? commercialAt : materialAt;
     }
 }
+
+/// <summary>
+/// Guest instant quote: a reference price for an uploaded file that was analysed in memory and
+/// never stored. It uses the same active parameter set and formula as the public pricing page;
+/// the binding price still comes from the logged-in slicer quote.
+/// </summary>
+public sealed record GetInstantQuoteQuery(
+    decimal VolumeCm3,
+    int BaseMinutes,
+    decimal LayerHeightMm,
+    int InfillPercent,
+    int Quantity) : IRequest<InstantQuoteDto>;
+
+public sealed record InstantQuoteDto(
+    string PricingVersion,
+    decimal LayerHeightMm,
+    int InfillPercent,
+    int Quantity,
+    IReadOnlyList<InstantQuoteMaterialDto> Materials);
+
+public sealed record InstantQuoteMaterialDto(
+    string Code,
+    string Name,
+    string? Description,
+    bool IsPremium,
+    decimal EstimatedGrams,
+    int EstimatedPrintMinutes,
+    Samples.PublicPriceRangeDto UnitPrice,
+    Samples.PublicPriceRangeDto TotalPrice);
+
+public sealed class InstantQuoteQueryHandler(
+    IAdminConfigurationRepository repository, ICommercialPolicyProvider pricing)
+    : IRequestHandler<GetInstantQuoteQuery, InstantQuoteDto>
+{
+    public async Task<InstantQuoteDto> Handle(GetInstantQuoteQuery request, CancellationToken cancellationToken)
+    {
+        var policy = await pricing.GetActiveAsync(cancellationToken);
+        var set = policy.Pricing;
+        var catalog = (await repository.GetCatalogAsync(SharedCatalogTypes.Material, includeDeprecated: false, cancellationToken))
+            .Where(item => !item.IsDeprecated)
+            .GroupBy(item => item.Code, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
+
+        // Same rule as the public pricing page: only catalogue materials, unless the catalogue is empty.
+        var codes = catalog.Count > 0 ? set.PricePerGram.Keys.Where(catalog.ContainsKey) : set.PricePerGram.Keys;
+        var materials = codes
+            .Select(code =>
+            {
+                catalog.TryGetValue(code, out var item);
+                var line = QuotePricing.PriceLine(set, request.VolumeCm3, request.BaseMinutes,
+                    request.InfillPercent, code, request.LayerHeightMm);
+                return new InstantQuoteMaterialDto(
+                    code, item?.Name ?? code, item?.Description, item?.IsPremium ?? false,
+                    line.Grams, line.EffectiveMinutes,
+                    Samples.PublicPricing.Band(line.UnitPrice),
+                    Samples.PublicPricing.Band(line.UnitPrice * request.Quantity));
+            })
+            .OrderBy(material => material.IsPremium)
+            .ThenBy(material => material.UnitPrice.From)
+            .ToList();
+
+        return new InstantQuoteDto(set.Version, request.LayerHeightMm, request.InfillPercent, request.Quantity, materials);
+    }
+}

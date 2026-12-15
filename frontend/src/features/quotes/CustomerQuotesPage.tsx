@@ -4,13 +4,14 @@ import {
   Grid, InputAdornment, LinearProgress, MenuItem, Stack, Table, TableBody, TableCell, TableContainer,
   TableHead, TablePagination, TableRow, TextField, Typography,
 } from '@mui/material'
-import { ArrowForwardRounded, PriceCheckRounded, ReceiptLongRounded, SearchRounded, VisibilityOutlined } from '@mui/icons-material'
+import { AddShoppingCartRounded, ArrowForwardRounded, CheckRounded, PriceCheckRounded, ReceiptLongRounded, SearchRounded, VisibilityOutlined } from '@mui/icons-material'
 import { useNavigate } from 'react-router-dom'
 import { getApiErrorMessage } from '../../shared/api/apiError'
 import { useModels } from '../models/useModels'
 import { QuotePriceDetails } from './QuotePriceDetails'
 import { QUOTE_STATUS_LABELS, type Quote, type QuoteStatus } from './quoteTypes'
 import { useQuotes } from './useQuotes'
+import { useCart } from '../cart/cartStore'
 
 const statusColor: Record<QuoteStatus, 'default' | 'info' | 'warning' | 'success' | 'error'> = {
   Pending: 'info', Draft: 'default', PendingReview: 'warning', Ready: 'success', Expired: 'default', Converted: 'info', Failed: 'error',
@@ -22,8 +23,13 @@ function displayStatus(quote: Quote): QuoteStatus {
   return quote.status === 'Ready' && quote.expiresAt && new Date(quote.expiresAt).getTime() <= Date.now() ? 'Expired' : quote.status
 }
 
+/** A cart checkout combines several model quotes into one; only single-model quotes reopen in the editor. */
 function modelIdOf(quote: Quote) {
-  return quote.items[0]?.modelId
+  return quote.items.length === 1 ? quote.items[0]?.modelId : undefined
+}
+
+function isCombined(quote: Quote) {
+  return quote.items.length > 1
 }
 
 export default function CustomerQuotesPage() {
@@ -35,6 +41,7 @@ export default function CustomerQuotesPage() {
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState(5)
   const [detail, setDetail] = useState<Quote | null>(null)
+  const cart = useCart()
   const modelNames = useMemo(() => new Map((models.data ?? []).map(model => [model.id, model.name])), [models.data])
   const allQuotes = quotes.data ?? EMPTY_QUOTES
   const filtered = useMemo(() => {
@@ -44,8 +51,7 @@ export default function CustomerQuotesPage() {
       const matchesStatus = status === 'all' || status === 'active'
         ? status === 'all' || activeStatuses.includes(effectiveStatus)
         : effectiveStatus === status
-      const modelId = modelIdOf(quote)
-      const values = [quote.id, modelId ? modelNames.get(modelId) ?? modelId : '',
+      const values = [quote.id, ...quote.items.map(item => modelNames.get(item.modelId) ?? item.modelId),
         ...quote.items.flatMap(item => [item.materialCode, item.colorCode])]
       return matchesStatus && (!keyword || values.some(value => value.toLocaleLowerCase('vi-VN').includes(keyword)))
     })
@@ -85,17 +91,17 @@ export default function CustomerQuotesPage() {
         {quotes.isLoading && <LinearProgress aria-label="Đang tải báo giá" />}
         {!quotes.isLoading && filtered.length === 0 ? <Stack alignItems="center" textAlign="center" spacing={1} sx={{ py: 7 }}><PriceCheckRounded sx={{ fontSize: 46, color: 'text.disabled' }} /><Typography fontWeight={750}>{allQuotes.length ? 'Không có báo giá phù hợp' : 'Bạn chưa có báo giá nào'}</Typography><Typography variant="body2" color="text.secondary">{allQuotes.length ? 'Thử thay đổi từ khóa hoặc trạng thái.' : 'Chọn một model và nhận báo giá để bắt đầu.'}</Typography>{!allQuotes.length && <Button variant="contained" onClick={() => navigate('/models')}>Chọn model</Button>}</Stack>
           : <><TableContainer><Table size="small" aria-label="Danh sách báo giá của tôi" sx={{ minWidth: 760 }}><TableHead><TableRow><TableCell>Báo giá / model</TableCell><TableCell>Cấu hình</TableCell><TableCell align="right">Giá đang báo</TableCell><TableCell>Trạng thái</TableCell><TableCell align="right">Thao tác</TableCell></TableRow></TableHead>
-            <TableBody>{visible.map(quote => { const effectiveStatus = displayStatus(quote); const modelId = modelIdOf(quote); const canContinue = ['Draft', 'Ready'].includes(effectiveStatus) && Boolean(modelId); return <TableRow key={quote.id} hover>
-              <TableCell><Typography fontWeight={750}>{modelId ? modelNames.get(modelId) ?? 'Model đã lưu' : 'Model không xác định'}</Typography><Typography variant="caption" color="text.secondary">#{quote.id.slice(0, 8)} · {new Date(quote.createdAt).toLocaleString('vi-VN')}</Typography></TableCell>
+            <TableBody>{visible.map(quote => { const effectiveStatus = displayStatus(quote); const modelId = modelIdOf(quote); const canContinue = ['Draft', 'Ready'].includes(effectiveStatus) && Boolean(modelId); const inCart = cart.has(quote.id); return <TableRow key={quote.id} hover>
+              <TableCell><Typography fontWeight={750}>{isCombined(quote) ? `Đơn gộp ${quote.items.length} sản phẩm` : modelId ? modelNames.get(modelId) ?? 'Model đã lưu' : 'Model không xác định'}</Typography><Typography variant="caption" color="text.secondary">#{quote.id.slice(0, 8)} · {new Date(quote.createdAt).toLocaleString('vi-VN')}</Typography></TableCell>
               <TableCell><Typography variant="body2" fontWeight={650}>{[...new Set(quote.items.map(item => item.materialCode))].join(', ')} · {quote.items.reduce((sum, item) => sum + item.quantity, 0)} SP</Typography></TableCell>
               <TableCell align="right"><Typography fontWeight={800} whiteSpace="nowrap">{quote.totalPrice.toLocaleString('vi-VN')} {quote.currency}</Typography></TableCell>
               <TableCell><Chip size="small" color={statusColor[effectiveStatus]} label={QUOTE_STATUS_LABELS[effectiveStatus]} /></TableCell>
-              <TableCell align="right"><Stack direction="row" justifyContent="flex-end" spacing={.5}><Button size="small" startIcon={<VisibilityOutlined />} onClick={() => setDetail(quote)}>Chi tiết</Button>{canContinue && <Button size="small" variant="contained" endIcon={<ArrowForwardRounded />} onClick={() => continueQuote(quote)}>Tiếp tục</Button>}{['PendingReview', 'Converted'].includes(effectiveStatus) && <Button size="small" onClick={() => navigate('/orders')}>Xem đơn</Button>}</Stack></TableCell>
+              <TableCell align="right"><Stack direction="row" justifyContent="flex-end" spacing={.5}><Button size="small" startIcon={<VisibilityOutlined />} onClick={() => setDetail(quote)}>Chi tiết</Button>{canContinue && <Button size="small" startIcon={inCart ? <CheckRounded /> : <AddShoppingCartRounded />} color={inCart ? 'success' : 'primary'} onClick={() => inCart ? navigate('/cart') : cart.add(quote.id, modelId!)}>{inCart ? 'Trong giỏ' : 'Thêm vào giỏ'}</Button>}{canContinue && <Button size="small" variant="contained" endIcon={<ArrowForwardRounded />} onClick={() => continueQuote(quote)}>Tiếp tục</Button>}{['PendingReview', 'Converted'].includes(effectiveStatus) && <Button size="small" onClick={() => navigate('/orders')}>Xem đơn</Button>}</Stack></TableCell>
             </TableRow> })}</TableBody></Table></TableContainer>
             <TablePagination component="div" count={filtered.length} page={currentPage} onPageChange={(_, value) => setPage(value)} rowsPerPage={pageSize} onRowsPerPageChange={event => { setPageSize(Number(event.target.value)); setPage(0) }} rowsPerPageOptions={[5, 10, 20]} labelRowsPerPage="Mỗi trang" labelDisplayedRows={({ from, to, count }) => `${from}–${to} / ${count} báo giá`} /></>}
       </CardContent></Card>
     </Stack>
 
-    <Dialog open={Boolean(detail)} onClose={() => setDetail(null)} fullWidth maxWidth="sm"><DialogTitle sx={{ fontWeight: 800 }}>Chi tiết báo giá #{detail?.id.slice(0, 8)}</DialogTitle><DialogContent>{detail && <Stack spacing={2} pt={1}><Chip size="small" sx={{ alignSelf: 'flex-start' }} color={statusColor[displayStatus(detail)]} label={QUOTE_STATUS_LABELS[displayStatus(detail)]} /><QuotePriceDetails quote={detail} /></Stack>}</DialogContent><DialogActions><Button onClick={() => setDetail(null)}>Đóng</Button>{detail && ['Draft', 'Ready'].includes(displayStatus(detail)) && <Button variant="contained" onClick={() => continueQuote(detail)}>Tiếp tục đặt hàng</Button>}</DialogActions></Dialog>
+    <Dialog open={Boolean(detail)} onClose={() => setDetail(null)} fullWidth maxWidth="sm"><DialogTitle sx={{ fontWeight: 800 }}>Chi tiết báo giá #{detail?.id.slice(0, 8)}</DialogTitle><DialogContent>{detail && <Stack spacing={2} pt={1}><Chip size="small" sx={{ alignSelf: 'flex-start' }} color={statusColor[displayStatus(detail)]} label={QUOTE_STATUS_LABELS[displayStatus(detail)]} /><QuotePriceDetails quote={detail} /></Stack>}</DialogContent><DialogActions><Button onClick={() => setDetail(null)}>Đóng</Button>{detail && ['Draft', 'Ready'].includes(displayStatus(detail)) && modelIdOf(detail) && <Button variant="contained" onClick={() => continueQuote(detail)}>Tiếp tục đặt hàng</Button>}</DialogActions></Dialog>
   </Box>
 }

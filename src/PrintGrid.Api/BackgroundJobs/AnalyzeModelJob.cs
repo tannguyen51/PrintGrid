@@ -90,7 +90,7 @@ public class AnalyzeModelJob(
         await unitOfWork.SaveChangesAsync(cancellationToken);
     }
 
-    private static bool CanFitInAnyOrientation(
+    internal static bool CanFitInAnyOrientation(
         decimal partWidth, decimal partDepth, decimal partHeight,
         decimal bedWidth, decimal bedDepth, decimal bedHeight)
     {

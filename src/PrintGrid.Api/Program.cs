@@ -37,6 +37,22 @@ builder.Services.AddControllers();
 builder.Services.AddApiDocumentation();
 builder.Services.AddApiSecurity(builder.Configuration);
 builder.Services.AddSignalR();
+// Guest instant quote parses uploaded files anonymously: cap requests per client address.
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = (context, ct) => new ValueTask(context.HttpContext.Response.WriteAsJsonAsync(
+        new { error = new { code = "too_many_requests", message = "Bạn đã báo giá nhanh quá nhiều lần. Vui lòng thử lại sau 1 phút hoặc đăng nhập." } }, ct));
+    options.AddPolicy(PrintGrid.Api.Controllers.InstantQuoteController.RateLimitPolicy, context =>
+        System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+});
 builder.Services.Configure<ModelUploadOptions>(builder.Configuration.GetSection(ModelUploadOptions.SectionName));
 
 builder.Services.AddCors(options => options.AddPolicy("PrintGridSpa", policy => policy
@@ -114,6 +130,7 @@ else
 app.UseCors("PrintGridSpa");
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 // Demo seeding removed (26/09): the product runs on real data only.
 // A dedicated, explicit dev/demo data tool is scheduled as the W1 "Seed lại"

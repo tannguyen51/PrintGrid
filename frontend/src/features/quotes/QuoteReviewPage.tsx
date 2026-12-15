@@ -45,7 +45,11 @@ export default function QuoteReviewPage() {
           return (
             <Paper key={q.id} variant="outlined" sx={{ p: 2.5 }}>
               <Stack spacing={2}>
-                <Typography fontWeight={700}>#{q.id.slice(0, 8)} · {q.items[0]?.materialCode} · {q.items[0]?.quantity} sản phẩm</Typography>
+                <Typography fontWeight={700}>#{q.id.slice(0, 8)} · {[...new Set(q.items.map(item => item.materialCode))].join(', ')} · {q.items.reduce((sum, item) => sum + item.quantity, 0)} sản phẩm
+                  {q.items.length > 1 ? ` · đơn gộp ${q.items.length} dòng` : ''}</Typography>
+                {q.items.length > 1 && <Typography variant="body2" color="text.secondary">
+                  {q.items.map(item => `${item.materialCode} ${item.colorCode} × ${item.quantity}: ${(item.calculation?.totalAmount ?? item.unitPrice * item.quantity).toLocaleString('vi-VN')} đ`).join(' · ')}
+                </Typography>}
                 <Typography variant="body2" color="text.secondary">Cơ sở xếp lịch: {q.placementBasis}</Typography>
                 <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
                   <TextField label="Tổng giá" type="number" value={edit.price} onChange={e => update(q, { price: e.target.value })} fullWidth />

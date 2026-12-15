@@ -13,6 +13,8 @@ const ModelLibraryPage = lazy(() => import('../features/models/ModelLibraryPage'
 const StartOrderPage = lazy(() => import('../features/orders/StartOrderPage'))
 const OrderConfigPage = lazy(() => import('../features/quotes/OrderConfigPage'))
 const CustomerQuotesPage = lazy(() => import('../features/quotes/CustomerQuotesPage'))
+const CartPage = lazy(() => import('../features/cart/CartPage'))
+const InstantQuotePage = lazy(() => import('../features/instantQuote/InstantQuotePage'))
 const OrdersPage = lazy(() => import('../features/orders/OrdersPage'))
 const OrderStatisticsPage = lazy(() => import('../features/ops/OrderStatisticsPage'))
 const DateChangeDecisionPage = lazy(() => import('../features/orders/DateChangeDecisionPage'))
@@ -98,6 +100,7 @@ export function AppRoutes() {
           <Route path="/pricing" element={<PricingPage />} />
           <Route path="/network" element={<NetworkPage />} />
           <Route path="/guides" element={<GuidesPage />} />
+          <Route path="/instant-quote" element={<InstantQuotePage />} />
         </Route>
         {/* Customer pages share the customer navbar so navigation never disappears. */}
         <Route element={<CustomerLayout />}>
@@ -162,6 +165,14 @@ export function AppRoutes() {
           element={
             <ProtectedRoute allowedRoles={['Customer']}>
               <CustomerQuotesPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/cart"
+          element={
+            <ProtectedRoute allowedRoles={['Customer']}>
+              <CartPage />
             </ProtectedRoute>
           }
         />

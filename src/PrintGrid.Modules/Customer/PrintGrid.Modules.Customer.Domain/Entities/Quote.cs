@@ -69,6 +69,68 @@ public class Quote : AggregateRoot<Guid>
         };
     }
 
+    /// <summary>Most quotes one cart checkout may combine into a single order.</summary>
+    public const int MaxCombinedQuotes = 10;
+
+    /// <summary>
+    /// Cart checkout: combine several of the customer's own open quotes into ONE new quote, so
+    /// they become one order with one payment and one delivery. Every line is copied with its
+    /// frozen price, calculation and production requirements — nothing is re-priced. Building
+    /// the combination does not change the sources: the delivery preview builds it in memory, and
+    /// only placing the order persists it and consumes the sources (<see cref="MarkMergedIntoOrder"/>).
+    /// <para>
+    /// When every source is already approved, the combination is approved too: its total is the
+    /// sum of the approved totals, and it expires with the earliest source. If any source is
+    /// still a draft, the combination stays a draft and goes through Ops review on submission.
+    /// </para>
+    /// </summary>
+    public static Result<Quote> Combine(Guid customerId, IReadOnlyList<Quote> sources, DateTime asOfUtc)
+    {
+        if (sources.Count < 2)
+            return Result.Failure<Quote>(Error.Validation("Giỏ hàng cần ít nhất 2 báo giá để gộp đơn."));
+        if (sources.Count > MaxCombinedQuotes)
+            return Result.Failure<Quote>(Error.Validation($"Mỗi đơn gộp tối đa {MaxCombinedQuotes} báo giá."));
+        if (sources.Select(s => s.Id).Distinct().Count() != sources.Count)
+            return Result.Failure<Quote>(Error.Validation("Một báo giá chỉ được thêm vào giỏ một lần."));
+        if (sources.Any(s => s.CustomerId != customerId))
+            return Result.Failure<Quote>(Error.Forbidden("Báo giá không thuộc về bạn."));
+        foreach (var source in sources)
+        {
+            var open = source.Status == QuoteStatus.Draft
+                || source.Status == QuoteStatus.Ready && !source.IsExpired(asOfUtc);
+            if (!open || source._items.Count == 0)
+                return Result.Failure<Quote>(Error.Conflict(
+                    $"Báo giá #{source.Id.ToString()[..8]} không còn hiệu lực để đặt hàng. Hãy xóa khỏi giỏ và lấy báo giá mới."));
+        }
+        var currency = sources[0].TotalPrice.Currency;
+        if (sources.Any(s => s.TotalPrice.Currency != currency))
+            return Result.Failure<Quote>(Error.Validation("Các báo giá trong giỏ phải cùng đơn vị tiền tệ."));
+
+        var combined = CreatePending(customerId, TimeSpan.Zero);
+        foreach (var item in sources.SelectMany(s => s._items))
+            combined._items.Add(item.CopyTo(combined.Id));
+
+        var latest = sources.OrderByDescending(s => s.CreatedAt).First();
+        var promised = sources.Max(s => s.PromisedDeliveryDate);
+        var summary = $"Đơn gộp {sources.Count} báo giá ({combined._items.Count} dòng sản phẩm).";
+        var drafted = combined.MarkDraft(promised, latest.PricingVersion, summary, summary);
+        if (drafted.IsFailure) return Result.Failure<Quote>(drafted.Error);
+
+        if (sources.All(s => s.Status == QuoteStatus.Ready))
+        {
+            var approvedTotal = sources.Sum(s => s.TotalPrice.Amount);
+            var validity = sources.Min(s => s.ExpiresAt ?? asOfUtc.AddHours(48)) - asOfUtc;
+            // The engine total is the raw sum of lines; any staff adjustment made on a source is kept.
+            var reason = approvedTotal != combined.EngineTotalAmount
+                ? "Gộp các báo giá đã duyệt, giữ nguyên giá đã duyệt của từng báo giá." : null;
+            var approved = combined.Approve(null, approvedTotal, promised, reason, asOfUtc, validity,
+                sources.All(s => s.AutoApproved), 100m);
+            if (approved.IsFailure) return Result.Failure<Quote>(approved.Error);
+        }
+
+        return Result.Success(combined);
+    }
+
     public QuoteItem AddItem(
         Guid modelId,
         int quantity,
@@ -203,6 +265,21 @@ public class Quote : AggregateRoot<Guid>
         PinnedModelMachineId = machineId;
         UnpinnedPriceVnd = unpinnedPriceVnd;
         UnpinnedDeliveryDay = unpinnedDay;
+    }
+
+    /// <summary>
+    /// A source quote whose lines were combined into a cart order is consumed like a converted
+    /// quote, so it cannot be ordered a second time. A draft source is consumed too: its lines are
+    /// reviewed by Ops on the combined quote.
+    /// </summary>
+    public Result MarkMergedIntoOrder(DateTime asOfUtc)
+    {
+        if (Status == QuoteStatus.Draft)
+        {
+            Status = QuoteStatus.Converted;
+            return Result.Success();
+        }
+        return MarkConverted(asOfUtc);
     }
 
     public Result MarkConverted(DateTime asOfUtc)

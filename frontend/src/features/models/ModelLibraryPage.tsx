@@ -24,6 +24,7 @@ import { ModelDetailDrawer } from './components/ModelDetailDrawer'
 import { DeleteConfirmDialog } from './components/DeleteConfirmDialog'
 import { useNavigate } from 'react-router-dom'
 import { PageBackButton } from '../../shared/components/PageBackButton'
+import { clearPendingUpload, peekPendingUpload } from '../instantQuote/pendingUpload'
 
 function formatSize(bytes: number): string {
   if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
@@ -37,7 +38,9 @@ function formatSize(bytes: number): string {
 export default function ModelLibraryPage() {
   const navigate = useNavigate()
   const [search, setSearch] = useState('')
-  const [formOpen, setFormOpen] = useState(false)
+  // A file the visitor priced on the guest instant quote page opens straight in the upload form.
+  const [handover, setHandover] = useState(peekPendingUpload)
+  const [formOpen, setFormOpen] = useState(() => handover !== null)
   const [editing, setEditing] = useState<ThreeDModel | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
   const [detail, setDetail] = useState<ThreeDModel | null>(null)
@@ -187,6 +190,8 @@ export default function ModelLibraryPage() {
       setFormOpen(false)
       setUploadProgress(null)
       setEditing(null)
+      setHandover(null)
+      clearPendingUpload()
       // Open the detail drawer for a freshly uploaded file so its 3D preview is
       // visible immediately instead of hiding behind an extra row click.
       if (uploaded?.id) {
@@ -326,8 +331,10 @@ export default function ModelLibraryPage() {
       <ModelFormDialog
         key={formOpen ? (editing?.id ?? 'new') : 'closed'}
         open={formOpen}
-        onClose={() => { setFormOpen(false); setEditing(null); setUploadProgress(null) }}
+        onClose={() => { setFormOpen(false); setEditing(null); setUploadProgress(null); setHandover(null); clearPendingUpload() }}
         editing={editing}
+        initialFile={editing ? null : handover?.file}
+        initialRequirements={editing ? undefined : handover?.requirements}
         onSubmit={handleFormSubmit}
         submitting={submitting}
         uploadProgress={uploadProgress}

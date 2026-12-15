@@ -12,6 +12,7 @@ import './landing.css'
  * silver hairline, purple active state, gradient CTA.
  */
 const NAV_ITEMS: { label: string; to: string }[] = [
+  { label: 'Báo giá nhanh', to: '/instant-quote' },
   { label: 'Kho mẫu 3D', to: '/samples' },
   { label: 'Bảng giá & vật liệu', to: '/pricing' },
   { label: 'Mạng lưới xưởng', to: '/network' },

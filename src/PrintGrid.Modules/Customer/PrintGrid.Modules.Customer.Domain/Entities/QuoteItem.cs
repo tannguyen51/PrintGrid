@@ -80,6 +80,38 @@ public class QuoteItem : Entity<Guid>
         AlternativeDeliveryDate = calculated.AlternativeDeliveryDate;
     }
 
+    /// <summary>
+    /// Copies this line, with its frozen calculation and machine, onto another quote. Used when a
+    /// customer checks out several single-model quotes together: every line keeps the price and
+    /// production requirements it was quoted with.
+    /// </summary>
+    internal QuoteItem CopyTo(Guid quoteId) => new()
+    {
+        Id = Guid.NewGuid(),
+        QuoteId = quoteId,
+        ModelId = ModelId,
+        Quantity = Quantity,
+        // EF owns this value object per item; sharing the tracked instance would reparent its key.
+        Configuration = PrintConfiguration.Create(Configuration.MaterialCode, Configuration.ColorCode,
+            Configuration.LayerHeightMm, Configuration.InfillPercent, Configuration.ToleranceMm),
+        UnitPrice = Money.Of(UnitPrice.Amount, UnitPrice.Currency),
+        EstimatedPrintMinutes = EstimatedPrintMinutes,
+        EstimatedMaterialGrams = EstimatedMaterialGrams,
+        MaterialCostAmount = MaterialCostAmount,
+        MachineTimeCostAmount = MachineTimeCostAmount,
+        CalculationJson = CalculationJson,
+        BatchTotalAmount = BatchTotalAmount,
+        QuotedMachineId = QuotedMachineId,
+        BoundingWidthMm = BoundingWidthMm,
+        BoundingDepthMm = BoundingDepthMm,
+        BoundingHeightMm = BoundingHeightMm,
+        ProfileId = ProfileId,
+        ProfileVersion = ProfileVersion,
+        SurchargePinchCoef = SurchargePinchCoef,
+        AlternativePriceVnd = AlternativePriceVnd,
+        AlternativeDeliveryDate = AlternativeDeliveryDate
+    };
+
     internal static QuoteItem Create(
         Guid quoteId,
         Guid modelId,

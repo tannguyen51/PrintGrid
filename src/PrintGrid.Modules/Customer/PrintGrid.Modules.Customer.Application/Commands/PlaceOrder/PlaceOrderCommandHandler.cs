@@ -35,11 +35,24 @@ public class PlaceOrderCommandHandler(
             || command.ModelBindingKind != "không")
             return Result.Failure<OrderDto>(Error.Validation("Yêu cầu kỹ thuật và model máy phải được lưu trong báo giá. Hãy tạo báo giá mới để thay đổi cấu hình."));
 
-        var requiresOpsApproval = quote.Status == QuoteStatus.Draft;
-        if (quote.Status != QuoteStatus.Ready && !requiresOpsApproval)
+        if (quote.Status is not (QuoteStatus.Ready or QuoteStatus.Draft))
             return Result.Failure<OrderDto>(Error.Conflict("Báo giá chưa sẵn sàng để đặt hàng."));
         if (await orders.GetByQuoteIdAsync(quote.Id, cancellationToken) is not null)
             return Result.Failure<OrderDto>(Error.Conflict("Báo giá này đã được dùng để đặt hàng."));
+
+        return await PlaceAsync(quote, command, cancellationToken);
+    }
+
+    /// <summary>
+    /// Turns a quote the caller has already loaded and checked into an order, and saves everything
+    /// tracked in the same unit of work. The cart checkout passes an unsaved combined quote here,
+    /// so the combined quote, its consumed sources and the order are written atomically.
+    /// </summary>
+    internal async Task<Result<OrderDto>> PlaceAsync(Quote quote, PlaceOrderCommand command, CancellationToken cancellationToken)
+    {
+        var requiresOpsApproval = quote.Status == QuoteStatus.Draft;
+        if (quote.Status != QuoteStatus.Ready && !requiresOpsApproval)
+            return Result.Failure<OrderDto>(Error.Conflict("Báo giá chưa sẵn sàng để đặt hàng."));
 
         // Moderation gate: a model can be rejected after the quote was published, so the
         // approval is re-checked at conversion time, before the quote is consumed.

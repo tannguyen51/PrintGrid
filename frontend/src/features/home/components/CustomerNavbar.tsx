@@ -15,10 +15,13 @@ import {
   Avatar,
   Menu,
   MenuItem,
+  Badge,
+  Tooltip,
 } from '@mui/material'
 import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../../app/AuthContext'
-import { MenuRounded, CloseRounded, PersonOutlineRounded } from '@mui/icons-material'
+import { MenuRounded, CloseRounded, PersonOutlineRounded, ShoppingCartOutlined } from '@mui/icons-material'
+import { useCart } from '../../cart/cartStore'
 import { BrandGlyph } from '../../../shared/components/BrandGlyph'
 import { NotificationBell } from '../../../shared/components/NotificationBell'
 import { palette } from '../../../shared/theme/tokens'
@@ -57,6 +60,7 @@ const linkSx = {
 
 export function CustomerNavbar() {
   const { logout, user } = useAuth()
+  const cart = useCart()
   const navigate = useNavigate()
   const { pathname } = useLocation()
 
@@ -133,6 +137,14 @@ export function CustomerNavbar() {
 
           {/* Notifications and account controls form one action cluster. */}
           <Stack direction="row" spacing={1} alignItems="center" sx={{ flexShrink: 0 }}>
+            <Tooltip title="Giỏ hàng">
+              <IconButton onClick={() => go('/cart')} aria-label={`Giỏ hàng, ${cart.count} báo giá`}
+                sx={{ color: pathname === '/cart' ? palette.purple.deep : palette.text.secondary }}>
+                <Badge badgeContent={cart.count} color="primary" max={9}>
+                  <ShoppingCartOutlined />
+                </Badge>
+              </IconButton>
+            </Tooltip>
             <NotificationBell />
             <IconButton
               onClick={(e) => setAnchorEl(e.currentTarget)}

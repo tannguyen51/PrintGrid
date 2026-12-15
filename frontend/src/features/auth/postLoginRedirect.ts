@@ -15,7 +15,7 @@ const STAFF_ROLES = ['LabManager', 'LabOperator', 'HubQC', 'HubFulfillment', 'Op
 
 const ADMIN_PATHS = ['/admin']
 const STAFF_PATHS = ['/lab', '/hub', '/ops', '/scheduling', '/quote-reviews', '/staff']
-const CUSTOMER_PATHS = ['/models', '/orders', '/order', '/account', '/design-request', '/date-change']
+const CUSTOMER_PATHS = ['/models', '/orders', '/order', '/account', '/design-request', '/date-change', '/quotes', '/cart']
 
 /** `/lab` matches `/lab` and `/lab/register`, but never `/labs-public`. */
 function underPath(path: string, prefix: string): boolean {

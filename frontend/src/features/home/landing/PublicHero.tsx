@@ -137,7 +137,7 @@ export function PublicHero({ onRegister, cta }: PublicHeroProps) {
 
           {/* Hero actions */}
           <Box sx={{ display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
-            <PillButton onClick={() => navigate('/models')}>Tải model &amp; báo giá</PillButton>
+            <PillButton onClick={() => navigate('/instant-quote')}>Tải model &amp; báo giá</PillButton>
             {secondary && <GhostButton onClick={secondary.onClick}>{secondary.label}</GhostButton>}
           </Box>
 
