@@ -157,6 +157,13 @@ public class Order : AggregateRoot<Guid>
             order._items.Add(item);
         }
 
+        order.AddDomainEvent(new OrderPlacedEvent(
+            order.Id,
+            order.CustomerId,
+            order.OrderNumber,
+            order.Status == OrderStatus.AwaitingApproval,
+            order._items.Count,
+            order.DepositAmount));
         return order;
     }
 
@@ -252,7 +259,9 @@ public class Order : AggregateRoot<Guid>
                 item.QuotedMachineId,
                 item.Configuration.ToleranceMm)).ToList(),
             PromisedDeliveryDate,
-            DispatchMode == "Automatic"));
+            DispatchMode == "Automatic",
+            CustomerId,
+            OrderNumber));
 
         return Result.Success();
     }

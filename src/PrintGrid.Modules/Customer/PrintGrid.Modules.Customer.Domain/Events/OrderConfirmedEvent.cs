@@ -6,7 +6,9 @@ public sealed record OrderConfirmedEvent(
     Guid OrderId = default,
     IReadOnlyList<OrderConfirmedItem>? Items = null,
     DateOnly PromisedDeliveryDate = default,
-    bool AutoAssign = false) : DomainEvent;
+    bool AutoAssign = false,
+    Guid CustomerId = default,
+    string OrderNumber = "") : DomainEvent;
 
 public sealed record OrderConfirmedItem(
     Guid OrderItemId,

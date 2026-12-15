@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import {
   Alert,
   Box,
@@ -52,9 +52,18 @@ export default function OrdersPage() {
   const navigate = useNavigate()
   const { data, isLoading, isError } = useOrders()
   const [selectedSnapshot, setSelected] = useState<Order | null>(null)
+  // /orders/:orderId (a notification link) opens that order's drawer directly.
+  const { orderId: linkedOrderId } = useParams()
 
   const rows = useMemo(() => data ?? [], [data])
-  const selected = rows.find(order => order.id === selectedSnapshot?.id) ?? selectedSnapshot
+  const selected = rows.find(order => order.id === selectedSnapshot?.id)
+    ?? selectedSnapshot
+    ?? rows.find(order => order.id === linkedOrderId)
+    ?? null
+  const closeDetail = () => {
+    setSelected(null)
+    if (linkedOrderId) navigate('/orders', { replace: true })
+  }
 
   const columns: GridColDef<Order>[] = [
     { field: 'orderNumber', headerName: 'Mã đơn', width: 200 },
@@ -200,13 +209,13 @@ export default function OrdersPage() {
       <Drawer
         anchor="right"
         open={selected !== null}
-        onClose={() => setSelected(null)}
+        onClose={closeDetail}
         PaperProps={{ sx: { width: { xs: 320, sm: 420 }, bgcolor: 'background.paper', backgroundImage: 'none' } }}
       >
         {selected && (
           <Stack sx={{ height: '100%' }}>
             <Box sx={{ p: 3, display: 'flex', justifyContent: 'flex-end' }}>
-              <Button onClick={() => setSelected(null)} size="small" sx={{ color: 'text.secondary', minWidth: 0 }} aria-label="Đóng"><CloseRounded /></Button>
+              <Button onClick={closeDetail} size="small" sx={{ color: 'text.secondary', minWidth: 0 }} aria-label="Đóng"><CloseRounded /></Button>
             </Box>
             <Divider sx={{ borderColor: 'divider' }} />
             <Box sx={{ p: 3, flex: 1, overflowY: 'auto' }}>

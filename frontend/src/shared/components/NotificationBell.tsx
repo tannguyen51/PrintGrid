@@ -16,39 +16,26 @@ import {
 } from '@mui/material'
 import { CheckRounded, NotificationsNoneRounded } from '@mui/icons-material'
 import { HubConnectionBuilder, LogLevel } from '@microsoft/signalr'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../app/AuthContext'
 import { apiClient } from '../api/apiClient'
 import { getAccessToken } from '../api/tokenStore'
 import { startHubConnection } from '../api/hubLifecycle'
-
-interface NotificationItem {
-  id: string
-  title: string
-  message: string
-  type: string
-  link: string | null
-  createdAtUtc: string
-  readAtUtc: string | null
-}
-
-interface NotificationList {
-  items: NotificationItem[]
-  unreadCount: number
-}
+import {
+  formatNotificationTime,
+  notificationsKey,
+  useMarkAllNotificationsRead,
+  useMarkNotificationRead,
+  useNotifications,
+  useNotificationsPagePath,
+  type NotificationItem,
+} from '../../features/notifications/useNotifications'
 
 function notificationHubUrl(): string {
   const apiBase = apiClient.defaults.baseURL ?? '/api/v1'
   const hubPath = `${apiBase.replace(/\/api\/v1\/?$/, '').replace(/\/$/, '')}/hubs/notifications`
   return /^https?:\/\//i.test(hubPath) ? hubPath : `${window.location.origin}${hubPath}`
-}
-
-function formatCreatedAt(value: string): string {
-  return new Intl.DateTimeFormat('vi-VN', {
-    dateStyle: 'short',
-    timeStyle: 'short',
-  }).format(new Date(value))
 }
 
 export function NotificationBell() {
@@ -58,25 +45,10 @@ export function NotificationBell() {
   const userId = user?.id
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null)
 
-  const notificationsQuery = useQuery({
-    queryKey: ['notifications', userId],
-    queryFn: async () => {
-      const { data } = await apiClient.get<NotificationList>('/notifications')
-      return data
-    },
-    enabled: isAuthenticated,
-    staleTime: 15_000,
-  })
-
-  const markReadMutation = useMutation({
-    mutationFn: (id: string) => apiClient.patch(`/notifications/${id}/read`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['notifications', userId] }),
-  })
-
-  const markAllReadMutation = useMutation({
-    mutationFn: () => apiClient.post('/notifications/read-all'),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['notifications', userId] }),
-  })
+  const notificationsPagePath = useNotificationsPagePath()
+  const notificationsQuery = useNotifications()
+  const markReadMutation = useMarkNotificationRead()
+  const markAllReadMutation = useMarkAllNotificationsRead()
 
   useEffect(() => {
     if (!isAuthenticated || !userId) return
@@ -90,7 +62,7 @@ export function NotificationBell() {
       .build()
 
     const refreshNotifications = () => {
-      void queryClient.invalidateQueries({ queryKey: ['notifications', userId] })
+      void queryClient.invalidateQueries({ queryKey: notificationsKey(userId) })
     }
     connection.on('NotificationsUpdated', refreshNotifications)
     const stopConnection = startHubConnection(connection, refreshNotifications,
@@ -200,7 +172,7 @@ export function NotificationBell() {
                     {notification.message}
                   </Typography>
                   <Typography variant="caption" color="text.disabled" sx={{ display: 'block', mt: 0.75 }}>
-                    {formatCreatedAt(notification.createdAtUtc)}
+                    {formatNotificationTime(notification.createdAtUtc)}
                   </Typography>
                 </Box>
               </ListItemButton>
@@ -213,7 +185,7 @@ export function NotificationBell() {
             size="small"
             onClick={() => {
               setAnchorEl(null)
-              navigate('/notifications')
+              navigate(notificationsPagePath)
             }}
           >
             Xem tất cả thông báo

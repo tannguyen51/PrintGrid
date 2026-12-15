@@ -68,6 +68,7 @@ builder.Services.AddScoped<ILabScoreParameterProvider, CommercialLabScoreParamet
 // Handlers that depend on API-layer infrastructure (SignalR hub contexts) live here,
 // not in a module — register the composition-root assembly too or they silently never run.
 builder.Services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(Program).Assembly));
+builder.Services.AddScoped<PrintGrid.Api.EventHandlers.UserNotificationSender>();
 
 builder.Services.AddHangfire(config => config
     .UsePostgreSqlStorage(options => options.UseNpgsqlConnection(connectionString)));

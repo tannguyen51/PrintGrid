@@ -111,6 +111,9 @@ public class Model : AggregateRoot<Guid>
                     model.SizeBytes,
                     model.Sha256));
             }
+
+            model.AddDomainEvent(new Events.ModelReviewRequestedEvent(
+                model.Id, customerId, model.Name, IsResubmission: false));
         }
 
         return model;
@@ -147,7 +150,13 @@ public class Model : AggregateRoot<Guid>
         }
 
         if (fileIdentityChanged || requirementsChanged)
+        {
+            // Only re-announce a model Ops had already decided on; a pending one is still queued.
+            var wasDecided = ReviewStatus != ModelReviewStatus.Pending;
             ResetReview();
+            if (wasDecided)
+                AddDomainEvent(new Events.ModelReviewRequestedEvent(Id, CustomerId, Name, IsResubmission: true));
+        }
     }
 
     /// <summary>Ops approved the model for quoting/production.</summary>
@@ -159,6 +168,10 @@ public class Model : AggregateRoot<Guid>
         ReviewedAtUtc = atUtc;
         ReviewedSha256 = Sha256;
         UpdatedAt = DateTime.UtcNow;
+
+        // A platform sample is approved by the system, not reviewed for a waiting customer.
+        if (reviewerId is not null)
+            AddDomainEvent(new Events.ModelReviewedEvent(Id, CustomerId, Name, Approved: true, ReviewReason));
     }
 
     /// <summary>Ops rejected the model; a written reason is mandatory.</summary>
@@ -173,6 +186,7 @@ public class Model : AggregateRoot<Guid>
         ReviewedAtUtc = atUtc;
         ReviewedSha256 = null;
         UpdatedAt = DateTime.UtcNow;
+        AddDomainEvent(new Events.ModelReviewedEvent(Id, CustomerId, Name, Approved: false, ReviewReason));
     }
 
     /// <summary>Puts the model back into the queue (new file bytes, or an explicit reset).</summary>

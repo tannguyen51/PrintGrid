@@ -184,6 +184,15 @@ export function AppRoutes() {
             </ProtectedRoute>
           }
         />
+        {/* Deep link from notifications: opens the order's detail drawer. */}
+        <Route
+          path="/orders/:orderId"
+          element={
+            <ProtectedRoute allowedRoles={['Customer']}>
+              <OrdersPage />
+            </ProtectedRoute>
+          }
+        />
         <Route
           path="/notifications"
           element={
@@ -285,6 +294,14 @@ export function AppRoutes() {
           element={
             <ProtectedRoute allowedRoles={['HubQC', 'HubFulfillment']}>
               <HubShipmentsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/staff/notifications"
+          element={
+            <ProtectedRoute allowedRoles={['LabManager', 'LabOperator', 'HubQC', 'HubFulfillment', 'OpsManager', 'Admin']}>
+              <NotificationsPage />
             </ProtectedRoute>
           }
         />

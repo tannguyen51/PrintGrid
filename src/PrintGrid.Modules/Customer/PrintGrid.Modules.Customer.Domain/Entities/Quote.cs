@@ -238,8 +238,9 @@ public class Quote : AggregateRoot<Guid>
         AutoApproved = autoApproved;
         ApprovedAt = approvedAtUtc;
         ExpiresAt = approvedAtUtc.Add(validity);
+        var wasSubmitted = Status == QuoteStatus.PendingReview;
         Status = QuoteStatus.Ready;
-        AddDomainEvent(new QuoteApprovedEvent());
+        AddDomainEvent(new QuoteApprovedEvent(Id, CustomerId, wasSubmitted));
         return Result.Success();
     }
 

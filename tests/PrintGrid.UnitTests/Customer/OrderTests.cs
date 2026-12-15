@@ -1,6 +1,7 @@
 using PrintGrid.Modules.Customer.Application.Quotes;
 using PrintGrid.Modules.Customer.Domain.Entities;
 using PrintGrid.Modules.Customer.Domain.Enums;
+using PrintGrid.Modules.Customer.Domain.Events;
 using PrintGrid.Modules.Customer.Domain.ValueObjects;
 using PrintGrid.SharedKernel.ValueObjects;
 
@@ -17,7 +18,8 @@ public class OrderTests
 
         result.IsSuccess.Should().BeTrue();
         order.Status.Should().Be(OrderStatus.Confirmed);
-        order.DomainEvents.Should().ContainSingle();
+        order.DomainEvents.OfType<OrderConfirmedEvent>().Should().ContainSingle()
+            .Which.CustomerId.Should().Be(order.CustomerId);
     }
 
     [Fact]
