@@ -46,10 +46,14 @@ public sealed class RefundRequest : Entity<Guid>
         CreatedAtUtc = createdAtUtc
     };
 
-    /// <summary>B17a: give back 100% of what the customer paid for an order they cancelled before production.</summary>
+    /// <summary>
+    /// B17a: give back exactly what the customer paid (normally the deposit) for an order they cancelled
+    /// before production. The unpaid balance was never collected, so it is never part of the refund.
+    /// </summary>
     public static RefundRequest QueueForCancellation(Order order, DateTime createdAtUtc)
     {
-        var reason = $"Khách hủy đơn {order.OrderNumber} trước khi sản xuất: hoàn 100% số tiền đã thanh toán.";
+        var reason = $"Khách hủy đơn {order.OrderNumber} trước khi sản xuất: hoàn số tiền đã thu " +
+            $"{order.RefundableAmount:N0} {order.TotalPrice.Currency} (giá trị đơn {order.TotalPrice.Amount:N0} {order.TotalPrice.Currency}).";
         if (order.CancellationReason is { } given)
             reason = $"{reason} Lý do: {given}";
 

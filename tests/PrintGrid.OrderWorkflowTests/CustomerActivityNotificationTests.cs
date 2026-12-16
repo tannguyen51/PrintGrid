@@ -142,7 +142,7 @@ public sealed class CustomerActivityNotificationTests
             "Đặt nhầm", [lab.Id]), default);
 
         var stored = await fixture.Db.UserNotifications.AsNoTracking().ToListAsync();
-        stored.Single(n => n.UserId == customer).Message.Should().Contain("60.000 đ").And.Contain("100%");
+        stored.Single(n => n.UserId == customer).Message.Should().Contain("60.000 đ").And.Contain("đúng số tiền bạn đã thanh toán");
         stored.Single(n => n.UserId == ops).Should().Match<PrintGrid.Infrastructure.Shared.Persistence.Notifications.UserNotification>(n =>
             n.Link == "/ops/refunds" && n.Message.Contains("Đặt nhầm"));
         stored.Where(n => n.Link == "/lab/queue").Select(n => n.UserId).Should().BeEquivalentTo([owner, operatorId]);

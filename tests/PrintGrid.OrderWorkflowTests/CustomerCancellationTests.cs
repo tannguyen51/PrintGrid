@@ -57,6 +57,9 @@ public sealed class CustomerCancellationTests
 
         result.IsSuccess.Should().BeTrue(result.Error.Message);
         result.Value.PendingRefundAmount.Should().Be(order.PaidAmount);
+        // Only the 30% deposit was paid: that is what comes back, never the order total.
+        order.PaidAmount.Should().Be(order.DepositAmount).And.BeLessThan(order.TotalPrice.Amount);
+        result.Value.PendingRefundAmount.Should().Be(60_000m);
         await using var fresh = fixture.Fresh();
         (await fresh.Set<Job>().Where(j => j.Id == pending.Id || j.Id == accepted.Id).Select(j => j.Status).ToListAsync())
             .Should().OnlyContain(status => status == JobStatus.Cancelled);

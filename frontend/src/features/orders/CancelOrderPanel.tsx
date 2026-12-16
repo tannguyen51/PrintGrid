@@ -50,7 +50,7 @@ function useCancelOrder(orderId: string) {
 
 /**
  * B17a — customer self-cancellation. Before a lab starts printing the customer may cancel and gets
- * back 100% of what they paid; afterwards the panel only explains how to ask for help. A cancelled
+ * back everything they actually paid (normally just the deposit, never the unpaid balance); afterwards the panel only explains how to ask for help. A cancelled
  * order shows when and why it was cancelled and where its refund stands.
  */
 export function CancelOrderPanel({ order }: { order: Order }) {
@@ -71,6 +71,7 @@ export function CancelOrderPanel({ order }: { order: Order }) {
   if (!order.canCancel) return null
 
   const paid = Math.max(0, (order.paidAmount ?? 0) - (order.refundedAmount ?? 0))
+  const depositOnly = paid > 0 && paid <= (order.depositAmount ?? 0)
   const close = () => {
     if (cancel.isPending) return
     setOpen(false)
@@ -88,17 +89,22 @@ export function CancelOrderPanel({ order }: { order: Order }) {
         Hủy đơn hàng
       </Button>
       <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.75 }}>
-        Bạn có thể tự hủy trước khi xưởng bắt đầu in và được hoàn 100% số tiền đã thanh toán.
+        Bạn có thể tự hủy trước khi xưởng bắt đầu in và được hoàn lại số tiền đã thanh toán (tiền cọc). Phần chưa thanh toán không phát sinh.
       </Typography>
 
       <Dialog open={open} onClose={close} maxWidth="sm" fullWidth>
         <DialogTitle>Hủy đơn {order.orderNumber}?</DialogTitle>
         <DialogContent>
           <Stack spacing={2}>
+            <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 1.5 }}>
+              <AmountRow label="Giá trị đơn hàng" value={fmtVnd(order.totalAmount)} />
+              <AmountRow label={depositOnly ? 'Bạn đã thanh toán (tiền cọc)' : 'Bạn đã thanh toán'} value={fmtVnd(paid)} />
+              <AmountRow label="Số tiền được hoàn lại" value={fmtVnd(paid)} strong />
+            </Box>
             <Alert severity={paid > 0 ? 'info' : 'success'}>
               {paid > 0
-                ? `Bạn đã thanh toán ${fmtVnd(paid)}. PrintGrid sẽ hoàn lại 100% số tiền này sau khi bộ phận vận hành xử lý, và thông báo cho bạn khi tiền đã được hoàn.`
-                : 'Bạn chưa thanh toán khoản nào cho đơn này nên không phát sinh phí hủy.'}
+                ? `PrintGrid hoàn lại đúng số tiền bạn đã thanh toán (${fmtVnd(paid)}), không phải toàn bộ giá trị đơn. Tiền được hoàn sau khi bộ phận vận hành xử lý và bạn sẽ nhận thông báo khi hoàn xong.`
+                : 'Bạn chưa thanh toán khoản nào cho đơn này nên không phát sinh hoàn tiền hay phí hủy.'}
             </Alert>
             {order.status === 'Confirmed' && (
               <Typography variant="body2" color="text.secondary">
@@ -149,6 +155,17 @@ export function CancelOrderPanel({ order }: { order: Order }) {
         </DialogActions>
       </Dialog>
     </>
+  )
+}
+
+function AmountRow({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
+  return (
+    <Stack direction="row" justifyContent="space-between" sx={{ py: 0.5 }}>
+      <Typography variant="body2" color={strong ? 'text.primary' : 'text.secondary'} fontWeight={strong ? 700 : 400}>
+        {label}
+      </Typography>
+      <Typography variant="body2" fontWeight={strong ? 800 : 600}>{value}</Typography>
+    </Stack>
   )
 }
 

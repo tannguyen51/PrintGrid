@@ -295,7 +295,8 @@ public class Order : AggregateRoot<Guid>
     }
 
     /// <summary>
-    /// B17a: the customer cancels before production starts and gets back 100% of what they paid.
+    /// B17a: the customer cancels before production starts and gets back exactly what they paid
+    /// (normally the deposit) — the unpaid balance was never collected, so it is never refunded.
     /// The refund itself is queued for Ops (it is not money movement); this only closes the order.
     /// </summary>
     /// <param name="affectedLabIds">Labs whose jobs for this order were stopped, so they can be told.</param>

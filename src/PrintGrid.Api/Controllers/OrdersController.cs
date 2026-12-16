@@ -97,7 +97,7 @@ public class OrdersController(ISender sender,
 
     /// <summary>
     /// B17a: the customer cancels their own order before production. Anything already paid is
-    /// queued for a 100% refund that Ops pays back from the refund queue.
+    /// (normally the deposit) is queued for a refund of exactly that amount, paid back by Ops.
     /// </summary>
     [HttpPost("{id:guid}/cancel")]
     [Authorize(Policy = Policies.RequireCustomer)]

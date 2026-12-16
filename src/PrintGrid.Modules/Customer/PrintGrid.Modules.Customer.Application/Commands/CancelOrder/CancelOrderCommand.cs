@@ -11,7 +11,7 @@ namespace PrintGrid.Modules.Customer.Application.Commands.CancelOrder;
 
 /// <summary>
 /// B17a — the customer cancels their own order before a lab starts printing it. Whatever they paid is
-/// queued for a 100% refund, the order's unstarted jobs are stopped and the labs' reserved material
+/// (normally the deposit) is queued for a refund of exactly that amount, the order's unstarted jobs are stopped and the labs' reserved material
 /// is released. Everything is saved in one transaction: a refusal at any step changes nothing.
 /// </summary>
 public sealed record CancelOrderCommand(Guid CustomerId, Guid OrderId, string? Reason) : IRequest<Result<OrderDto>>;
