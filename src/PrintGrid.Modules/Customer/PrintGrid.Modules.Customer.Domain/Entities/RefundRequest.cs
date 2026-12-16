@@ -47,13 +47,13 @@ public sealed class RefundRequest : Entity<Guid>
     };
 
     /// <summary>
-    /// B17a: give back exactly what the customer paid (normally the deposit) for an order they cancelled
-    /// before production. The unpaid balance was never collected, so it is never part of the refund.
+    /// B17a: give back the deposit the customer paid for an order they cancelled before production
+    /// (<see cref="Order.CancellationRefundAmount"/>) — never more than the deposit.
     /// </summary>
     public static RefundRequest QueueForCancellation(Order order, DateTime createdAtUtc)
     {
-        var reason = $"Khách hủy đơn {order.OrderNumber} trước khi sản xuất: hoàn số tiền đã thu " +
-            $"{order.RefundableAmount:N0} {order.TotalPrice.Currency} (giá trị đơn {order.TotalPrice.Amount:N0} {order.TotalPrice.Currency}).";
+        var reason = $"Khách hủy đơn {order.OrderNumber} trước khi sản xuất: hoàn tiền cọc đã thu " +
+            $"{order.CancellationRefundAmount:N0} {order.TotalPrice.Currency} (giá trị đơn {order.TotalPrice.Amount:N0} {order.TotalPrice.Currency}).";
         if (order.CancellationReason is { } given)
             reason = $"{reason} Lý do: {given}";
 
@@ -62,7 +62,7 @@ public sealed class RefundRequest : Entity<Guid>
             Id = Guid.NewGuid(),
             OrderId = order.Id,
             Source = CancellationSource,
-            Amount = order.RefundableAmount,
+            Amount = order.CancellationRefundAmount,
             Currency = order.TotalPrice.Currency,
             PaymentTransactionId = order.PaymentTransactionId ?? "PAYMENT-REFERENCE-UNAVAILABLE",
             Reason = reason.Length <= 500 ? reason : reason[..500],

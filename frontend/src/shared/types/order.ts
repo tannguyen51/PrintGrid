@@ -52,6 +52,8 @@ export interface Order {
   pendingRefundAmount?: number
   /** True while the customer may still cancel on their own (before printing starts). */
   canCancel?: boolean
+  /** What cancelling now would refund: the deposit paid, never more than the deposit. */
+  cancellationRefundAmount?: number
   items: OrderItem[]
 }
 

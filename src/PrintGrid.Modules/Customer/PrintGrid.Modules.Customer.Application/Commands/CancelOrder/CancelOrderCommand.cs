@@ -58,7 +58,7 @@ public sealed class CancelOrderCommandHandler(
         }
 
         var pendingRefund = 0m;
-        if (order.RefundableAmount > 0m)
+        if (order.CancellationRefundAmount > 0m)
         {
             var refund = RefundRequest.QueueForCancellation(order, clock.UtcNow);
             await refunds.AddAsync(refund, cancellationToken);

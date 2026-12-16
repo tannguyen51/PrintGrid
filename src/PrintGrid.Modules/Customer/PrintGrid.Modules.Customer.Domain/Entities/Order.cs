@@ -92,8 +92,17 @@ public class Order : AggregateRoot<Guid>
     public bool CanBeCancelledByCustomer =>
         Status is OrderStatus.AwaitingApproval or OrderStatus.PaymentPending or OrderStatus.Confirmed;
 
-    /// <summary>Money collected and not yet given back — what a cancellation refunds in full.</summary>
+    /// <summary>Money collected and not yet given back.</summary>
     public decimal RefundableAmount => Math.Max(0m, PaidAmount - RefundedAmount);
+
+    /// <summary>
+    /// B17a: what a customer cancellation before production gives back — the deposit actually paid,
+    /// never more than the deposit. Before production PrintGrid only collects the deposit; an order
+    /// that shows more than that as paid (e.g. legacy demo orders that recorded the full total) still
+    /// refunds the deposit only.
+    /// </summary>
+    public decimal CancellationRefundAmount =>
+        Math.Max(0m, Math.Min(PaidAmount, DepositAmount) - RefundedAmount);
 
     /// <summary>FR-CUST-012 / BR-PAY-007: the deposit has been covered, so production may start.</summary>
     public bool IsDeposited => PaidAmount >= DepositAmount;
@@ -295,8 +304,8 @@ public class Order : AggregateRoot<Guid>
     }
 
     /// <summary>
-    /// B17a: the customer cancels before production starts and gets back exactly what they paid
-    /// (normally the deposit) — the unpaid balance was never collected, so it is never refunded.
+    /// B17a: the customer cancels before production starts and gets back the deposit they paid
+    /// (<see cref="CancellationRefundAmount"/>) — never the unpaid balance or the full order value.
     /// The refund itself is queued for Ops (it is not money movement); this only closes the order.
     /// </summary>
     /// <param name="affectedLabIds">Labs whose jobs for this order were stopped, so they can be told.</param>
@@ -314,7 +323,7 @@ public class Order : AggregateRoot<Guid>
         CancelledAtUtc = nowUtc;
         CancellationReason = string.IsNullOrEmpty(trimmed) ? null : trimmed;
         AddDomainEvent(new OrderCancelledEvent(
-            Id, CustomerId, OrderNumber, previous.ToString(), RefundableAmount, CancellationReason,
+            Id, CustomerId, OrderNumber, previous.ToString(), CancellationRefundAmount, CancellationReason,
             affectedLabIds ?? []));
         return Result.Success();
     }

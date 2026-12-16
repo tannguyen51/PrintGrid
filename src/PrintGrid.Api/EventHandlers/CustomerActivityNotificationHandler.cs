@@ -143,7 +143,7 @@ public sealed class CustomerActivityNotificationHandler(PrintGridDbContext db, U
     {
         var number = notification.OrderNumber;
         var customerMessage = notification.RefundAmount > 0
-            ? $"Đơn {number} đã được hủy. PrintGrid sẽ hoàn lại {Money(notification.RefundAmount)} – đúng số tiền bạn đã thanh toán – sau khi bộ phận vận hành xử lý."
+            ? $"Đơn {number} đã được hủy. PrintGrid sẽ hoàn lại {Money(notification.RefundAmount)} – tiền cọc bạn đã thanh toán – sau khi bộ phận vận hành xử lý."
             : $"Đơn {number} đã được hủy. Bạn chưa thanh toán khoản nào nên không phát sinh hoàn tiền.";
         var notifications = new List<UserNotification>
         {

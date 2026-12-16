@@ -23,7 +23,8 @@ public record OrderDto(
     DateTime? CancelledAtUtc = null,
     string? CancellationReason = null,
     decimal PendingRefundAmount = 0m,
-    bool CanCancel = false);
+    bool CanCancel = false,
+    decimal CancellationRefundAmount = 0m);
 
 public record OrderItemDto(
     Guid Id,

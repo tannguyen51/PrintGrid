@@ -45,7 +45,7 @@ public sealed class CustomerCancellationTests
     }
 
     [Fact]
-    public async Task A_confirmed_order_stops_its_unstarted_jobs_and_queues_a_full_refund()
+    public async Task A_confirmed_order_stops_its_unstarted_jobs_and_queues_a_deposit_refund()
     {
         await using var fixture = new Fixture();
         var order = await fixture.Order(paidDeposit: true);
@@ -68,6 +68,24 @@ public sealed class CustomerCancellationTests
             && r.Source == RefundRequest.CancellationSource && r.Status == "Pending"
             && r.OrderItemId == null && r.DateChangeRequestId == null);
         fixture.Published.OfType<OrderCancelledEvent>().Single().AffectedLabIds.Should().Equal(labId);
+    }
+
+    [Fact]
+    public async Task An_order_recorded_as_fully_paid_still_refunds_only_the_deposit_on_cancellation()
+    {
+        // Legacy demo orders recorded the whole total as paid at placement; cancelling before
+        // production must still give back the deposit only, never the order total.
+        await using var fixture = new Fixture();
+        var order = await fixture.Order(paidInFull: true);
+        order.PaidAmount.Should().Be(order.TotalPrice.Amount);
+
+        var result = await fixture.Cancel(order, null);
+
+        result.IsSuccess.Should().BeTrue(result.Error.Message);
+        result.Value.PendingRefundAmount.Should().Be(order.DepositAmount).And.Be(60_000m);
+        await using var fresh = fixture.Fresh();
+        (await fresh.Set<RefundRequest>().SingleAsync()).Amount.Should().Be(60_000m);
+        fixture.Published.OfType<OrderCancelledEvent>().Single().RefundAmount.Should().Be(60_000m);
     }
 
     [Fact]
@@ -179,7 +197,7 @@ public sealed class CustomerCancellationTests
         public Task<PrintGrid.SharedKernel.Results.Result<PrintGrid.Modules.Customer.Application.DTOs.OrderDto>> Cancel(Order order, string? reason) =>
             Handler.Handle(new CancelOrderCommand(Customer, order.Id, reason), default);
 
-        public async Task<Order> Order(bool paidDeposit = false, bool awaitingReview = false)
+        public async Task<Order> Order(bool paidDeposit = false, bool awaitingReview = false, bool paidInFull = false)
         {
             var quote = Quote.CreatePending(Customer, TimeSpan.FromHours(48));
             quote.AddItem(Guid.NewGuid(), 2, PrintConfiguration.Create("PLA", "BLACK", .2m, 20, .3m),
@@ -191,6 +209,7 @@ public sealed class CustomerCancellationTests
             var order = PrintGrid.Modules.Customer.Domain.Entities.Order.CreateFromQuote(
                 quote, Address.Create("1 Le Loi", "Ben Nghe", "Q1", "HCM", "700000"), $"PG-{Guid.NewGuid():N}"[..20], depositPercent: 30);
             if (paidDeposit) order.ApplyPayment(order.DepositAmount, "SEPAY-1").IsSuccess.Should().BeTrue();
+            if (paidInFull) order.ApplyPayment(order.TotalPrice.Amount, "AUTO-1").IsSuccess.Should().BeTrue();
             Db.AddRange(quote, order);
             await Db.SaveChangesAsync();
             Published.Clear();

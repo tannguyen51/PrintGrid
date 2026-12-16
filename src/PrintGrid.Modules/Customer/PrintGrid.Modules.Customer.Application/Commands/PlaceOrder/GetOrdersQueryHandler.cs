@@ -52,7 +52,8 @@ public class GetOrdersQueryHandler(IOrderRepository orders, IRefundRequestReposi
         CancelledAtUtc: order.CancelledAtUtc,
         CancellationReason: order.CancellationReason,
         PendingRefundAmount: pendingRefundAmount,
-        CanCancel: order.CanBeCancelledByCustomer);
+        CanCancel: order.CanBeCancelledByCustomer,
+        CancellationRefundAmount: order.CanBeCancelledByCustomer ? order.CancellationRefundAmount : 0m);
 
     private static IReadOnlyList<string> ExtractColorCodes(string? calculationJson, string fallbackColor)
     {
