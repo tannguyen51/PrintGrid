@@ -137,7 +137,16 @@ export default function RefundsPage() {
                   <TableRow key={row.id} hover>
                     <TableCell sx={{ fontFamily: 'monospace', fontSize: '0.78rem' }}>{row.orderId.slice(0, 8)}…</TableCell>
                     <TableCell align="right" sx={{ fontWeight: 700 }}>{fmtVnd(row.amount)}</TableCell>
-                    <TableCell sx={{ maxWidth: 280 }}>{row.reason}</TableCell>
+                    <TableCell sx={{ maxWidth: 280 }}>
+                      <Chip
+                        size="small"
+                        variant="outlined"
+                        color={row.source === 'Cancellation' ? 'warning' : 'default'}
+                        label={row.source === 'Cancellation' ? 'Khách hủy đơn' : 'Từ chối đổi ngày'}
+                        sx={{ mb: 0.5 }}
+                      />
+                      <Typography variant="body2">{row.reason}</Typography>
+                    </TableCell>
                     <TableCell sx={{ fontFamily: 'monospace', fontSize: '0.75rem' }}>{row.paymentTransactionId}</TableCell>
                     <TableCell>{new Date(row.createdAtUtc).toLocaleString('vi-VN')}</TableCell>
                     <TableCell>

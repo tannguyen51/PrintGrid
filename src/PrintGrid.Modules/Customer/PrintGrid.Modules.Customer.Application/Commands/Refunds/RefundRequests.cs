@@ -9,14 +9,15 @@ namespace PrintGrid.Modules.Customer.Application.Commands.Refunds;
 public sealed record RefundRequestDto(
     Guid Id,
     Guid OrderId,
-    Guid OrderItemId,
-    Guid DateChangeRequestId,
+    Guid? OrderItemId,
+    Guid? DateChangeRequestId,
     decimal Amount,
     string Currency,
     string PaymentTransactionId,
     string Reason,
     string Status,
-    DateTime CreatedAtUtc);
+    DateTime CreatedAtUtc,
+    string Source = RefundRequest.DateChangeSource);
 
 /// <summary>FR-ANAL-005: ops refund queue, optionally filtered by status.</summary>
 public sealed record GetRefundRequestsQuery(string? Status = null) : IRequest<Result<IReadOnlyList<RefundRequestDto>>>;
@@ -101,5 +102,6 @@ internal static class RefundMapping
         request.PaymentTransactionId,
         request.Reason,
         request.Status,
-        request.CreatedAtUtc);
+        request.CreatedAtUtc,
+        request.Source);
 }

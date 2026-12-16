@@ -17,7 +17,13 @@ public record OrderDto(
     string PaymentMethod = "COD",
     bool IsCodConfirmed = false,
     DateTime? CodConfirmationRequestedAtUtc = null,
-    DateTime? CodConfirmationDeadlineUtc = null);
+    DateTime? CodConfirmationDeadlineUtc = null,
+    // Customer cancellation (B17a) and the refund it queued.
+    decimal PaidAmount = 0m,
+    DateTime? CancelledAtUtc = null,
+    string? CancellationReason = null,
+    decimal PendingRefundAmount = 0m,
+    bool CanCancel = false);
 
 public record OrderItemDto(
     Guid Id,

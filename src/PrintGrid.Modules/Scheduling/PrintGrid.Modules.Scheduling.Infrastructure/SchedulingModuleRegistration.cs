@@ -21,6 +21,7 @@ internal static class SchedulingModuleRegistration
         services.AddScoped<IDateChangeRequestRepository, DateChangeRequestRepository>();
         services.AddScoped<IMachineTimelineService, MachineTimelineService>();
         services.AddScoped<IProductionCapacityProbe, ProductionCapacityProbe>();
+        services.AddScoped<IOrderProductionCanceller, OrderProductionCanceller>();
         services.AddScoped<IAssignmentDecisionRepository, AssignmentDecisionRepository>();
         services.AddScoped<IOpsEscalationRepository, OpsEscalationRepository>();
         services.AddScoped<ScoringWeightConfigurationRepository>();

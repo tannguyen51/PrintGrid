@@ -21,6 +21,7 @@ import { ReprintRequestPanel } from './ReprintRequestPanel'
 import { OrderPaymentPanel } from './OrderPaymentPanel'
 import { OrderProductionProgress } from './OrderProductionProgress'
 import { CodConfirmationPanel } from './CodConfirmationPanel'
+import { CancelOrderPanel } from './CancelOrderPanel'
 
 const statusColor: Record<OrderStatus, 'warning' | 'info' | 'success' | 'error'> = {
   AwaitingApproval: 'warning',
@@ -79,6 +80,11 @@ export default function OrdersPage() {
             color={statusColor[params.row.status] ?? 'info'}
             sx={{ alignSelf: 'flex-start' }}
           />
+          {params.row.status === 'Cancelled' && (params.row.pendingRefundAmount ?? 0) > 0 && (
+            <Typography variant="caption" sx={{ color: 'info.main', lineHeight: 1.2 }}>
+              Đang chờ hoàn {fmt(params.row.pendingRefundAmount ?? 0)} đ
+            </Typography>
+          )}
           {params.row.status === 'PaymentPending' && (
             <Typography variant="caption" sx={{ color: 'warning.main', lineHeight: 1.2 }}>
               Cần thanh toán tiền cọc để xác nhận đơn
@@ -224,7 +230,7 @@ export default function OrdersPage() {
                 <Typography>Ngày cam kết: {selected.promisedDeliveryDate ? fmtDate(selected.promisedDeliveryDate) : '—'}</Typography>
                 {selected.dispatchMode === 'Automatic' && <Chip label="Xét tự động sau khi đủ cọc" sx={{ alignSelf: 'flex-start' }} />}
               </Stack>
-              {selected.status === 'Cancelled' && <Alert severity="info" sx={{ mb: 3 }}>Đơn hàng đã hủy. Đơn sẽ không được tiếp tục giao.</Alert>}
+              {selected.status === 'Cancelled' && <Box sx={{ mb: 3 }}><CancelOrderPanel order={selected} /></Box>}
               {selected.status === 'PaymentPending' && (
                 <>
                   <OrderPaymentPanel orderId={selected.id} />
@@ -242,6 +248,12 @@ export default function OrdersPage() {
 
               <Divider sx={{ my: 3, borderColor: 'divider' }} />
               <ReprintRequestPanel order={selected} />
+
+              {selected.status !== 'Cancelled' && (
+                <Box sx={{ mt: 3 }}>
+                  <CancelOrderPanel order={selected} />
+                </Box>
+              )}
               
               <Box sx={{ mt: 4 }}>
                 <Button

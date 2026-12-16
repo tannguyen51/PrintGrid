@@ -15,7 +15,12 @@ public sealed class RefundRequestConfiguration : IEntityTypeConfiguration<Refund
         builder.Property(x => x.PaymentTransactionId).HasMaxLength(128).IsRequired();
         builder.Property(x => x.Reason).HasMaxLength(500).IsRequired();
         builder.Property(x => x.Status).HasMaxLength(24).IsRequired();
+        builder.Property(x => x.Source).HasMaxLength(24).IsRequired().HasDefaultValue(RefundRequest.DateChangeSource);
         builder.HasIndex(x => x.DateChangeRequestId).IsUnique();
+        // At most one cancellation refund per order, whatever the retry or double click.
+        builder.HasIndex(x => x.OrderId).IsUnique()
+            .HasFilter($"\"Source\" = '{RefundRequest.CancellationSource}'")
+            .HasDatabaseName("IX_refund_requests_OrderId_Cancellation");
         builder.HasIndex(x => new { x.Status, x.CreatedAtUtc });
     }
 }

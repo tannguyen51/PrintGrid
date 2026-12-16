@@ -3,14 +3,25 @@ using PrintGrid.SharedKernel.Results;
 
 namespace PrintGrid.Modules.Customer.Domain.Entities;
 
-/// <summary>A durable queue row for UC-028. Gateway execution is deliberately a later ops step.</summary>
+/// <summary>
+/// A durable refund queue row (UC-028). Gateway execution is deliberately a later ops step.
+/// Raised either by a rejected date change (one order line) or by the customer cancelling the
+/// whole order before production (B17a).
+/// </summary>
 public sealed class RefundRequest : Entity<Guid>
 {
+    public const string DateChangeSource = "DateChange";
+    public const string CancellationSource = "Cancellation";
+
     private RefundRequest() { }
 
     public Guid OrderId { get; private set; }
-    public Guid OrderItemId { get; private set; }
-    public Guid DateChangeRequestId { get; private set; }
+    /// <summary>The refunded line; null when the whole order is refunded.</summary>
+    public Guid? OrderItemId { get; private set; }
+    /// <summary>The rejected date change behind the refund; null for a cancellation.</summary>
+    public Guid? DateChangeRequestId { get; private set; }
+    /// <summary><see cref="DateChangeSource"/> or <see cref="CancellationSource"/>.</summary>
+    public string Source { get; private set; } = DateChangeSource;
     public decimal Amount { get; private set; }
     public string Currency { get; private set; } = string.Empty;
     public string PaymentTransactionId { get; private set; } = string.Empty;
@@ -27,12 +38,33 @@ public sealed class RefundRequest : Entity<Guid>
         OrderId = orderId,
         OrderItemId = orderItemId,
         DateChangeRequestId = dateChangeRequestId,
+        Source = DateChangeSource,
         Amount = amount,
         Currency = currency,
         PaymentTransactionId = paymentTransactionId,
         Reason = reason,
         CreatedAtUtc = createdAtUtc
     };
+
+    /// <summary>B17a: give back 100% of what the customer paid for an order they cancelled before production.</summary>
+    public static RefundRequest QueueForCancellation(Order order, DateTime createdAtUtc)
+    {
+        var reason = $"Khách hủy đơn {order.OrderNumber} trước khi sản xuất: hoàn 100% số tiền đã thanh toán.";
+        if (order.CancellationReason is { } given)
+            reason = $"{reason} Lý do: {given}";
+
+        return new RefundRequest
+        {
+            Id = Guid.NewGuid(),
+            OrderId = order.Id,
+            Source = CancellationSource,
+            Amount = order.RefundableAmount,
+            Currency = order.TotalPrice.Currency,
+            PaymentTransactionId = order.PaymentTransactionId ?? "PAYMENT-REFERENCE-UNAVAILABLE",
+            Reason = reason.Length <= 500 ? reason : reason[..500],
+            CreatedAtUtc = createdAtUtc
+        };
+    }
 
     /// <summary>FR-ANAL-005: ops approves the queued refund. Only a Pending request can be decided.</summary>
     public Result Approve() => Decide("Approved");

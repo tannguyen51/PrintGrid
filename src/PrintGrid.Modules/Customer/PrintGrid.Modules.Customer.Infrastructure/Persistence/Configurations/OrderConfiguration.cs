@@ -37,6 +37,8 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(o => o.CodConfirmationRequestedAtUtc);
         builder.Property(o => o.CodConfirmationDeadlineUtc);
         builder.Property(o => o.CodConfirmationRequestCount).HasDefaultValue(0);
+        builder.Property(o => o.CancelledAtUtc);
+        builder.Property(o => o.CancellationReason).HasMaxLength(Order.CancellationReasonMaxLength);
         builder.HasIndex(o => o.ConsolidatedShipmentId);
 
         builder.OwnsOne(o => o.TotalPrice, price =>

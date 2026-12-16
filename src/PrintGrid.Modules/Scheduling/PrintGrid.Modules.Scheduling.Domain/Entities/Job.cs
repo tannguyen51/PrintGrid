@@ -239,6 +239,22 @@ public class Job : AggregateRoot<Guid>
         return Result.Success<IReadOnlyList<Job>>(jobs);
     }
 
+    /// <summary>
+    /// The customer cancelled the order before printing began. Only a job that has not started
+    /// (still pending, offered, accepted or awaiting reassignment) can be stopped; cancelling an
+    /// already cancelled job is a no-op.
+    /// </summary>
+    public Result CancelBeforeProduction(string reason)
+    {
+        if (Status == JobStatus.Cancelled) return Result.Success();
+        if (Status is not (JobStatus.Pending or JobStatus.Assigned or JobStatus.Accepted or JobStatus.Reassigned))
+            return Result.Failure(Error.Conflict("Đơn đã bắt đầu được in nên không thể tự hủy. Vui lòng liên hệ PrintGrid để được hỗ trợ."));
+
+        Status = JobStatus.Cancelled;
+        FailureReason = reason;
+        return Result.Success();
+    }
+
     public Result AssignTo(Guid labId, Guid machineId, DateTime plannedStartUtc, DateTime plannedEndUtc, decimal score, DateTime? assignedAtUtc = null)
     {
         if (Status is not (JobStatus.Pending or JobStatus.Reassigned))

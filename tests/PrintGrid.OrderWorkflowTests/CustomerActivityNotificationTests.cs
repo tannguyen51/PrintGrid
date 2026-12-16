@@ -124,6 +124,30 @@ public sealed class CustomerActivityNotificationTests
         notification.Message.Should().Contain("PG-9").And.Contain("500");
     }
 
+    [Fact]
+    public async Task A_cancellation_with_a_refund_reaches_the_customer_ops_and_the_lab_team()
+    {
+        await using var fixture = new Fixture();
+        var customer = await fixture.User("Customer");
+        var ops = await fixture.User("OpsManager");
+        var owner = Guid.NewGuid();
+        var operatorId = Guid.NewGuid();
+        var lab = PrintGrid.Modules.Scheduling.Domain.Entities.Lab.Onboard("Lab A", "HCM", 1, ownerUserId: owner);
+        lab.AddStaff(operatorId);
+        fixture.Db.Add(lab);
+        await fixture.Db.SaveChangesAsync();
+        var orderId = Guid.NewGuid();
+
+        await fixture.Handler.Handle(new OrderCancelledEvent(orderId, customer, "PG-5", "Confirmed", 60_000m,
+            "Đặt nhầm", [lab.Id]), default);
+
+        var stored = await fixture.Db.UserNotifications.AsNoTracking().ToListAsync();
+        stored.Single(n => n.UserId == customer).Message.Should().Contain("60.000 đ").And.Contain("100%");
+        stored.Single(n => n.UserId == ops).Should().Match<PrintGrid.Infrastructure.Shared.Persistence.Notifications.UserNotification>(n =>
+            n.Link == "/ops/refunds" && n.Message.Contains("Đặt nhầm"));
+        stored.Where(n => n.Link == "/lab/queue").Select(n => n.UserId).Should().BeEquivalentTo([owner, operatorId]);
+    }
+
     private static Quote NewQuote(Guid? customerId = null)
     {
         var quote = Quote.CreatePending(customerId ?? Guid.NewGuid(), TimeSpan.FromHours(24));

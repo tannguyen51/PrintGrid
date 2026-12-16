@@ -916,6 +916,13 @@ namespace PrintGrid.Infrastructure.Shared.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("CancellationReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime?>("CancelledAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTime?>("CodConfirmationDeadlineUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -1318,13 +1325,13 @@ namespace PrintGrid.Infrastructure.Shared.Persistence.Migrations
                         .HasMaxLength(3)
                         .HasColumnType("character varying(3)");
 
-                    b.Property<Guid>("DateChangeRequestId")
+                    b.Property<Guid?>("DateChangeRequestId")
                         .HasColumnType("uuid");
 
                     b.Property<Guid>("OrderId")
                         .HasColumnType("uuid");
 
-                    b.Property<Guid>("OrderItemId")
+                    b.Property<Guid?>("OrderItemId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("PaymentTransactionId")
@@ -1337,6 +1344,13 @@ namespace PrintGrid.Infrastructure.Shared.Persistence.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasDefaultValue("DateChange");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(24)
@@ -1346,6 +1360,11 @@ namespace PrintGrid.Infrastructure.Shared.Persistence.Migrations
 
                     b.HasIndex("DateChangeRequestId")
                         .IsUnique();
+
+                    b.HasIndex("OrderId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_refund_requests_OrderId_Cancellation")
+                        .HasFilter("\"Source\" = 'Cancellation'");
 
                     b.HasIndex("Status", "CreatedAtUtc");
 

@@ -253,6 +253,18 @@ public class Quote : AggregateRoot<Guid>
         return Result.Success();
     }
 
+    /// <summary>
+    /// The customer cancelled the order while Ops was still reviewing this quote: take it out of the
+    /// review queue. It can no longer be ordered, exactly like a quote that ran out of time.
+    /// </summary>
+    public Result WithdrawFromReview()
+    {
+        if (Status != QuoteStatus.PendingReview)
+            return Result.Failure(Error.Conflict("Báo giá không còn nằm trong hàng đợi duyệt."));
+        Status = QuoteStatus.Expired;
+        return Result.Success();
+    }
+
     public void MarkFailed(string reason)
     {
         Status = QuoteStatus.Failed;

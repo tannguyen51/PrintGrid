@@ -78,7 +78,22 @@ public class Order : AggregateRoot<Guid>
     /// <summary>Number of times COD confirmation was requested (for tracking re-requests).</summary>
     public int CodConfirmationRequestCount { get; private set; }
 
+    /// <summary>When the customer cancelled the order themselves (B17a); null for any other cancellation.</summary>
+    public DateTime? CancelledAtUtc { get; private set; }
+
+    /// <summary>The reason the customer gave when cancelling, if any.</summary>
+    public string? CancellationReason { get; private set; }
+
     public IReadOnlyCollection<OrderItem> Items => _items.AsReadOnly();
+
+    public const int CancellationReasonMaxLength = 500;
+
+    /// <summary>B17a: the customer may cancel on their own until a lab starts printing.</summary>
+    public bool CanBeCancelledByCustomer =>
+        Status is OrderStatus.AwaitingApproval or OrderStatus.PaymentPending or OrderStatus.Confirmed;
+
+    /// <summary>Money collected and not yet given back — what a cancellation refunds in full.</summary>
+    public decimal RefundableAmount => Math.Max(0m, PaidAmount - RefundedAmount);
 
     /// <summary>FR-CUST-012 / BR-PAY-007: the deposit has been covered, so production may start.</summary>
     public bool IsDeposited => PaidAmount >= DepositAmount;
@@ -263,6 +278,43 @@ public class Order : AggregateRoot<Guid>
             CustomerId,
             OrderNumber));
 
+        return Result.Success();
+    }
+
+    /// <summary>Checks that <paramref name="customerId"/> may cancel this order right now, without changing it.</summary>
+    public Result EnsureCustomerCanCancel(Guid customerId)
+    {
+        if (customerId != CustomerId)
+            return Result.Failure(Error.NotFound("Order", Id));
+        if (Status == OrderStatus.Cancelled)
+            return Result.Failure(Error.Conflict($"Đơn {OrderNumber} đã được hủy trước đó."));
+        if (!CanBeCancelledByCustomer)
+            return Result.Failure(Error.Conflict(
+                "Đơn đã bắt đầu được in nên không thể tự hủy. Vui lòng liên hệ PrintGrid để được hỗ trợ."));
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// B17a: the customer cancels before production starts and gets back 100% of what they paid.
+    /// The refund itself is queued for Ops (it is not money movement); this only closes the order.
+    /// </summary>
+    /// <param name="affectedLabIds">Labs whose jobs for this order were stopped, so they can be told.</param>
+    public Result CancelByCustomer(Guid customerId, string? reason, DateTime nowUtc, IReadOnlyList<Guid>? affectedLabIds = null)
+    {
+        var allowed = EnsureCustomerCanCancel(customerId);
+        if (allowed.IsFailure) return allowed;
+
+        var trimmed = reason?.Trim();
+        if (trimmed is { Length: > CancellationReasonMaxLength })
+            return Result.Failure(Error.Validation($"Lý do hủy tối đa {CancellationReasonMaxLength} ký tự."));
+
+        var previous = Status;
+        Status = OrderStatus.Cancelled;
+        CancelledAtUtc = nowUtc;
+        CancellationReason = string.IsNullOrEmpty(trimmed) ? null : trimmed;
+        AddDomainEvent(new OrderCancelledEvent(
+            Id, CustomerId, OrderNumber, previous.ToString(), RefundableAmount, CancellationReason,
+            affectedLabIds ?? []));
         return Result.Success();
     }
 
@@ -452,6 +504,7 @@ public class Order : AggregateRoot<Guid>
         }
 
         RefundedAmount += amount;
+        AddDomainEvent(new OrderRefundedEvent(Id, CustomerId, OrderNumber, amount));
         return Result.Success();
     }
 

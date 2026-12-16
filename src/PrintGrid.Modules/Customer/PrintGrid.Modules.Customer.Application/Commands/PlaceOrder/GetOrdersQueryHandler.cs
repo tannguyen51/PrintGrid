@@ -5,17 +5,19 @@ using PrintGrid.SharedKernel.Results;
 
 namespace PrintGrid.Modules.Customer.Application.Commands.PlaceOrder;
 
-public class GetOrdersQueryHandler(IOrderRepository orders)
+public class GetOrdersQueryHandler(IOrderRepository orders, IRefundRequestRepository refunds)
     : IRequestHandler<GetOrdersQuery, Result<IReadOnlyList<OrderDto>>>
 {
     public async Task<Result<IReadOnlyList<OrderDto>>> Handle(GetOrdersQuery query, CancellationToken cancellationToken)
     {
         var orders1 = await orders.GetByCustomerAsync(query.CustomerId, cancellationToken);
-        var dtos = orders1.Select(Map).ToList();
+        var pendingRefunds = await refunds.GetPendingAmountsByOrderAsync(
+            orders1.Select(o => o.Id).ToList(), cancellationToken);
+        var dtos = orders1.Select(o => Map(o, pendingRefunds.GetValueOrDefault(o.Id))).ToList();
         return Result.Success<IReadOnlyList<OrderDto>>(dtos);
     }
 
-    private static OrderDto Map(Domain.Entities.Order order) => new(
+    internal static OrderDto Map(Domain.Entities.Order order, decimal pendingRefundAmount) => new(
         Id: order.Id,
         OrderNumber: order.OrderNumber,
         Status: order.Status.ToString(),
@@ -45,7 +47,12 @@ public class GetOrdersQueryHandler(IOrderRepository orders)
         PaymentMethod: order.PaymentMethod,
         IsCodConfirmed: order.IsCodConfirmed,
         CodConfirmationRequestedAtUtc: order.CodConfirmationRequestedAtUtc,
-        CodConfirmationDeadlineUtc: order.CodConfirmationDeadlineUtc);
+        CodConfirmationDeadlineUtc: order.CodConfirmationDeadlineUtc,
+        PaidAmount: order.PaidAmount,
+        CancelledAtUtc: order.CancelledAtUtc,
+        CancellationReason: order.CancellationReason,
+        PendingRefundAmount: pendingRefundAmount,
+        CanCancel: order.CanBeCancelledByCustomer);
 
     private static IReadOnlyList<string> ExtractColorCodes(string? calculationJson, string fallbackColor)
     {

@@ -5,8 +5,12 @@ import { apiClient } from '../../shared/api/apiClient'
 export interface RefundRequestRow {
   id: string
   orderId: string
-  orderItemId: string
-  dateChangeRequestId: string
+  /** Null when the whole order is refunded (customer cancellation). */
+  orderItemId: string | null
+  /** Null unless the refund comes from a rejected date change. */
+  dateChangeRequestId: string | null
+  /** 'DateChange' | 'Cancellation' */
+  source: string
   amount: number
   currency: string
   paymentTransactionId: string

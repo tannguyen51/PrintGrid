@@ -23,7 +23,7 @@ namespace PrintGrid.Api.Controllers;
 public sealed class RefundsController(ISender sender, PrintGridDbContext db) : ControllerBase
 {
     private const string _csvHeader =
-        "refund_id,order_id,order_item_id,date_change_request_id,amount,currency,payment_transaction_id,reason,status,created_at_utc";
+        "refund_id,order_id,order_item_id,date_change_request_id,amount,currency,payment_transaction_id,reason,status,created_at_utc,source";
 
     [HttpGet]
     public async Task<IActionResult> Get([FromQuery] string? status, CancellationToken cancellationToken)
@@ -83,14 +83,15 @@ public sealed class RefundsController(ISender sender, PrintGridDbContext db) : C
             csv.AppendJoin(',',
                 Csv(row.Id.ToString()),
                 Csv(row.OrderId.ToString()),
-                Csv(row.OrderItemId.ToString()),
-                Csv(row.DateChangeRequestId.ToString()),
+                Csv(row.OrderItemId?.ToString()),
+                Csv(row.DateChangeRequestId?.ToString()),
                 row.Amount.ToString("0.##", CultureInfo.InvariantCulture),
                 Csv(row.Currency),
                 Csv(row.PaymentTransactionId),
                 Csv(row.Reason),
                 Csv(row.Status),
-                Csv(row.CreatedAtUtc.ToString("O", CultureInfo.InvariantCulture)));
+                Csv(row.CreatedAtUtc.ToString("O", CultureInfo.InvariantCulture)),
+                Csv(row.Source));
             csv.Append("\r\n");
         }
 

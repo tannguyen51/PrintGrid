@@ -9,4 +9,8 @@ public interface IRefundRequestRepository
     Task<RefundRequest?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<RefundRequest>> GetPendingAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyList<RefundRequest>> GetByStatusAsync(string? status, CancellationToken cancellationToken = default);
+
+    /// <summary>Refunds still waiting for Ops, summed per order.</summary>
+    Task<IReadOnlyDictionary<Guid, decimal>> GetPendingAmountsByOrderAsync(
+        IReadOnlyCollection<Guid> orderIds, CancellationToken cancellationToken = default);
 }

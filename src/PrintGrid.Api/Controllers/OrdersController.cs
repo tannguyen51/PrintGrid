@@ -2,6 +2,7 @@ using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using PrintGrid.Api.Authorization;
+using PrintGrid.Modules.Customer.Application.Commands.CancelOrder;
 using PrintGrid.Modules.Customer.Application.Commands.PlaceOrder;
 using PrintGrid.Modules.Customer.Application.Commands.ReprintRequests;
 using PrintGrid.Modules.Customer.Application.Commands.Shipment;
@@ -92,6 +93,21 @@ public class OrdersController(ISender sender,
 
         var result = await sender.Send(new GetOrderTimelineQuery(id, customerId.Value), cancellationToken);
         return result.IsFailure ? BadRequest(result.Error) : Ok(result.Value);
+    }
+
+    /// <summary>
+    /// B17a: the customer cancels their own order before production. Anything already paid is
+    /// queued for a 100% refund that Ops pays back from the refund queue.
+    /// </summary>
+    [HttpPost("{id:guid}/cancel")]
+    [Authorize(Policy = Policies.RequireCustomer)]
+    public async Task<IActionResult> CancelOrder(Guid id, [FromBody] CancelOrderRequest? request, CancellationToken ct)
+    {
+        var customerId = User.GetCustomerId();
+        if (customerId is null) return Forbid();
+
+        var result = await sender.Send(new CancelOrderCommand(customerId.Value, id, request?.Reason), ct);
+        return result.IsSuccess ? Ok(result.Value) : ErrorResult(result.Error);
     }
 
     [HttpPost("{id:guid}/confirm-receipt")]
@@ -266,3 +282,5 @@ public record ReprintRequestBody(string Reason, string Description, IReadOnlyLis
 
 /// <summary>Request body for COD confirmation endpoint.</summary>
 public record ConfirmCodReceiptRequest(bool Accepted);
+
+public record CancelOrderRequest(string? Reason);

@@ -19,6 +19,19 @@ public sealed class RefundRequestRepository(PrintGridDbContext context) : IRefun
     public async Task<IReadOnlyList<RefundRequest>> GetPendingAsync(CancellationToken cancellationToken = default) =>
         await GetByStatusAsync("Pending", cancellationToken);
 
+    public async Task<IReadOnlyDictionary<Guid, decimal>> GetPendingAmountsByOrderAsync(
+        IReadOnlyCollection<Guid> orderIds, CancellationToken cancellationToken = default)
+    {
+        if (orderIds.Count == 0) return new Dictionary<Guid, decimal>();
+        var rows = await context.Set<RefundRequest>()
+            .AsNoTracking()
+            .Where(x => x.Status == "Pending" && orderIds.Contains(x.OrderId))
+            .GroupBy(x => x.OrderId)
+            .Select(g => new { OrderId = g.Key, Amount = g.Sum(x => x.Amount) })
+            .ToListAsync(cancellationToken);
+        return rows.ToDictionary(x => x.OrderId, x => x.Amount);
+    }
+
     public async Task<IReadOnlyList<RefundRequest>> GetByStatusAsync(string? status, CancellationToken cancellationToken = default)
     {
         var query = context.Set<RefundRequest>().AsQueryable();

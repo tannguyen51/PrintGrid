@@ -44,6 +44,14 @@ export interface Order {
   isCodConfirmed?: boolean
   codConfirmationRequestedAtUtc?: string | null
   codConfirmationDeadlineUtc?: string | null
+  /** Customer self-cancellation (B17a) and the refund it queued. */
+  paidAmount?: number
+  cancelledAtUtc?: string | null
+  cancellationReason?: string | null
+  /** Refunds queued for Ops and not yet paid back. */
+  pendingRefundAmount?: number
+  /** True while the customer may still cancel on their own (before printing starts). */
+  canCancel?: boolean
   items: OrderItem[]
 }
 
