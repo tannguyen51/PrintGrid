@@ -24,16 +24,23 @@ public class GetOrderTimelineQueryHandler(IOrderRepository orders)
         var handedOver = order is { Status: OrderStatus.Delivered, DeliveredAt: null };
         var receivedByCustomer = order is { Status: OrderStatus.Delivered, DeliveredAt: not null };
 
-        var stages = new List<OrderStageDto>
+        var awaitingApproval = order.Status == OrderStatus.AwaitingApproval;
+        var stages = new List<OrderStageDto>();
+        // An order waiting for Ops to review its quote has not reached payment yet: it gets its own
+        // first stage, so the customer never sees later stages as done. Every order stage list must
+        // have exactly one current stage unless the order was cancelled.
+        if (awaitingApproval)
+            stages.Add(new("Awaiting Approval", null, true));
+        stages.AddRange(new List<OrderStageDto>
         {
-            new("Payment Pending", order.CreatedAt, order.Status == OrderStatus.PaymentPending),
+            new("Payment Pending", awaitingApproval ? null : order.CreatedAt, order.Status == OrderStatus.PaymentPending),
             new("Confirmed", order.ConfirmedAt, order.Status == OrderStatus.Confirmed),
             new("In Production", null, order.Status == OrderStatus.InProduction),
             new("Quality Check", null, order.Status == OrderStatus.QualityCheck),
             new("Shipping", null, order.Status == OrderStatus.Shipping),
             new("Delivered", null, handedOver),
             new("Received by Customer", order.DeliveredAt, receivedByCustomer)
-        };
+        });
 
         var currentStageName = stages.FirstOrDefault(s => s.IsCurrent)?.StageName ?? order.Status.ToString();
 

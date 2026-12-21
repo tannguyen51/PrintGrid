@@ -3,6 +3,17 @@ import { Alert, Box, Button, Chip, CircularProgress, Divider, Stack, Step, StepC
 import { CheckCircleRounded, WarningRounded } from '@mui/icons-material'
 import { useConfirmOrderReceipt, useOrderTimeline } from './useOrderTimeline'
 
+const STAGE_LABELS: Record<string, string> = {
+  'Awaiting Approval': 'Chờ duyệt báo giá',
+  'Payment Pending': 'Chờ thanh toán cọc',
+  Confirmed: 'Đã xác nhận',
+  'In Production': 'Đang sản xuất',
+  'Quality Check': 'Kiểm tra chất lượng',
+  Shipping: 'Đang giao hàng',
+  Delivered: 'Đã giao',
+  'Received by Customer': 'Đã nhận hàng',
+}
+
 const fmtDate = (d: string) => new Date(d).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' })
 
 export function OrderTimelineView({ orderId }: { orderId: string }) {
@@ -13,7 +24,10 @@ export function OrderTimelineView({ orderId }: { orderId: string }) {
   if (isLoading) return <Box sx={{ display: 'grid', placeItems: 'center', p: 4 }}><CircularProgress /></Box>
   if (isError || !timeline) return <Typography color="error" sx={{ p: 4 }}>Không tải được thông tin đơn hàng</Typography>
 
+  // Exactly one stage is current while the order is live; a cancelled order has none, and then no
+  // stage may be shown as completed (-1 = nothing reached), never "everything done".
   const activeStep = timeline.stages.findIndex(s => s.isCurrent)
+  const isCancelled = timeline.currentStage === 'Cancelled'
 
   async function handleConfirmReceipt() {
     setConfirmError(null)
@@ -58,12 +72,16 @@ export function OrderTimelineView({ orderId }: { orderId: string }) {
 
       <Divider sx={{ borderColor: 'divider' }} />
 
-      <Stepper activeStep={activeStep === -1 ? timeline.stages.length : activeStep} orientation="vertical">
+      {isCancelled && (
+        <Alert severity="error">Đơn hàng đã bị hủy nên không tiếp tục xử lý.</Alert>
+      )}
+
+      <Stepper activeStep={activeStep} orientation="vertical">
         {timeline.stages.map((stage) => (
           <Step key={stage.stageName}>
             <StepLabel>
               <Typography sx={{ fontWeight: stage.isCurrent ? 700 : 400, color: stage.isCurrent ? 'primary.main' : 'text.primary' }}>
-                {stage.stageName}
+                {STAGE_LABELS[stage.stageName] ?? stage.stageName}
               </Typography>
             </StepLabel>
             <StepContent>

@@ -148,6 +148,43 @@ public sealed class CustomerCancellationTests
     }
 
     [Fact]
+    public async Task The_timeline_of_an_order_awaiting_approval_shows_only_the_review_stage_as_current()
+    {
+        await using var fixture = new Fixture();
+        var order = await fixture.Order(awaitingReview: true);
+        order.Status.Should().Be(OrderStatus.AwaitingApproval);
+
+        var timeline = await Timeline(order);
+
+        timeline.CurrentStage.Should().Be("Awaiting Approval");
+        timeline.Stages.Should().ContainSingle(s => s.IsCurrent).Which.StageName.Should().Be("Awaiting Approval");
+        timeline.Stages.Should().OnlyContain(s => s.CompletedAt == null);
+    }
+
+    [Fact]
+    public async Task The_timeline_of_a_cancelled_order_has_no_current_stage()
+    {
+        await using var fixture = new Fixture();
+        var order = await fixture.Order(awaitingReview: true);
+        (await fixture.Cancel(order, null)).IsSuccess.Should().BeTrue();
+
+        var timeline = await Timeline(order);
+
+        timeline.CurrentStage.Should().Be("Cancelled");
+        timeline.Stages.Should().NotContain(s => s.IsCurrent);
+    }
+
+    private static async Task<PrintGrid.Modules.Customer.Application.DTOs.CustomerTimelineDto> Timeline(Order order)
+    {
+        var repository = Substitute.For<PrintGrid.Modules.Customer.Domain.Repositories.IOrderRepository>();
+        repository.GetByIdAsync(order.Id, Arg.Any<CancellationToken>()).Returns(order);
+        var result = await new GetOrderTimelineQueryHandler(repository)
+            .Handle(new GetOrderTimelineQuery(order.Id, order.CustomerId), default);
+        result.IsSuccess.Should().BeTrue();
+        return result.Value;
+    }
+
+    [Fact]
     public async Task Ops_paying_the_refund_shows_it_as_refunded_and_tells_the_customer()
     {
         await using var fixture = new Fixture();
