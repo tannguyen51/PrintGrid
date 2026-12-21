@@ -69,7 +69,27 @@ public sealed class FinanceController(PrintGridDbContext db) : ControllerBase
         }
         else if (labId.HasValue) query = query.Where(x => x.LabId == labId);
         if (!string.IsNullOrWhiteSpace(status)) query = query.Where(x => x.Status == status);
-        return Ok(await query.OrderByDescending(x => x.EligibleAtUtc).ToListAsync(ct));
+        var payables = await query.OrderByDescending(x => x.EligibleAtUtc).ToListAsync(ct);
+        var orderNumbers = await OrderNumbersAsync(payables.Select(p => p.OrderId), ct);
+        var labIds = payables.Select(p => p.LabId).Distinct().ToList();
+        var labNames = await db.Set<Lab>().AsNoTracking().Where(l => labIds.Contains(l.Id))
+            .ToDictionaryAsync(l => l.Id, l => l.Name, ct);
+        // Readable references (order number, lab name) next to the ids, so finance screens never
+        // have to show raw GUIDs.
+        return Ok(payables.Select(p => new
+        {
+            p.Id, p.JobId, p.OrderId, orderNumber = orderNumbers.GetValueOrDefault(p.OrderId),
+            p.LabId, labName = labNames.GetValueOrDefault(p.LabId),
+            p.GrossAmount, p.DeductionAmount, p.NetAmount, p.Currency, p.Status, p.EligibleAtUtc,
+            p.ApprovedBy, p.ApprovedAtUtc, p.PaidBy, p.PaidAtUtc, p.PaymentReference
+        }));
+    }
+
+    private async Task<Dictionary<Guid, string>> OrderNumbersAsync(IEnumerable<Guid> orderIds, CancellationToken ct)
+    {
+        var ids = orderIds.Distinct().ToList();
+        return await db.Set<Order>().AsNoTracking().Where(o => ids.Contains(o.Id))
+            .ToDictionaryAsync(o => o.Id, o => o.OrderNumber, ct);
     }
 
     [HttpPost("lab-payables/{id:guid}/approve")]
@@ -94,12 +114,17 @@ public sealed class FinanceController(PrintGridDbContext db) : ControllerBase
         var receipts = tx.Where(x => x.Type == "Receipt").Sum(x => x.Amount);
         var refunds = tx.Where(x => x.Type == "Refund").Sum(x => x.Amount);
         var paidToLabs = payables.Where(x => x.Status == "Paid").Sum(x => x.NetAmount);
+        var orderNumbers = await OrderNumbersAsync(tx.Select(x => x.OrderId), ct);
         return Ok(new
         {
             customerReceipts = new { totalReceived = receipts, totalRefunded = refunds, netReceived = receipts - refunds },
             labPayments = new { totalPayable = payables.Sum(x => x.NetAmount), totalPaid = paidToLabs, outstanding = payables.Where(x => x.Status != "Paid").Sum(x => x.NetAmount) },
             business = new { revenueAfterRefunds = receipts - refunds, labCostsRecognized = payables.Sum(x => x.NetAmount), remainingCash = receipts - refunds - paidToLabs },
-            transactions = tx.OrderByDescending(x => x.ConfirmedAtUtc)
+            transactions = tx.OrderByDescending(x => x.ConfirmedAtUtc).Select(x => new
+            {
+                x.Id, x.OrderId, orderNumber = orderNumbers.GetValueOrDefault(x.OrderId), x.RefundRequestId,
+                x.Type, x.Amount, x.Currency, x.Reference, x.ConfirmedAtUtc, x.Status, x.Note
+            })
         });
     }
 
